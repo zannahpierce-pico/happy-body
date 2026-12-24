@@ -3,8 +3,15 @@ import { store } from '../store.js';
 import { sync } from '../sync.js';
 import { esc, on, $, toast, sheet, confirmSheet, fmtClock, fmtDate } from '../ui.js';
 import * as audio from '../audio.js';
+import { bundled, installedSize, saveClips } from '../motion/clips.js';
 
 let audioLog = '';
+
+async function eraseDevice() {
+  if (installedSize()) await saveClips(store,null);
+  await store.wipe();
+  applyTheme('auto');
+}
 
 export function render(main) {
   const showLog = () => { const o = $('[data-audio-log]', main); if (o && audioLog) { o.hidden = false; o.textContent = audioLog; } };
@@ -61,14 +68,33 @@ export function render(main) {
     audio.diagnose((line) => { audioLog += (audioLog ? '\n' : '') + line; showLog(); });
   });
   on(main, 'click', '[data-export]', exportFlow);
+  async function setVideos(file) {
+    const panel=$('[data-videos]',main);
+    if (!panel || panel.ariaBusy==='true') return;
+    panel.ariaBusy='true';
+    try {
+      await saveClips(store,file);
+      toast(file?'Standing Tall videos saved on this device':'Videos removed');
+      draw();
+    } catch (err) {
+      toast(err.name==='QuotaExceededError'?'Not enough device storage.':'Could not load videos. Choose Standing-Tall-Motion.json.',{error:true});
+    } finally { panel.ariaBusy='false'; }
+  }
+  on(main,'change','[data-video-file]',(_,input)=>{
+    const file=input.files?.[0]; input.value='';
+    if(file) setVideos(file);
+  });
+  on(main,'click','[data-remove-videos]',async()=>{
+    if(await confirmSheet({title:'Remove movement videos?',body:'Your workouts, photos and levels stay on this device.',okLabel:'Remove'})) await setVideos(null);
+  });
   // The Import button is a <label> around the file input, so the tap itself opens
   // the picker (some browsers ignore a scripted click on a hidden input).
   on(main, 'change', '[data-import-file]', (ev, input) => { const f = input.files?.[0]; input.value = ''; importFile(f); });
   on(main, 'click', '[data-wipe]', async () => {
     const account = sync.user ? ' You will also be signed out; your account keeps its copy.' : '';
-    if (await confirmSheet({ title: 'Erase everything?', body: `Settings, the whole log, history and photos on this device. Export a backup first if you want to keep anything. This cannot be undone.${account}`, okLabel: 'Erase all data', danger: true })) {
+    if (await confirmSheet({ title: 'Erase everything?', body: `This removes your settings, log, history, photos and imported videos from this device. Export a backup to keep your data and save the original video file separately. This cannot be undone.${account}`, okLabel: 'Erase all data', danger: true })) {
       if (sync.user) await sync.signOut();
-      await store.wipe(); toast('Erased'); applyTheme('auto');
+      await eraseDevice(); toast('Erased');
     }
   });
   on(main, 'click', '[data-signin]', signInFlow);
@@ -120,6 +146,16 @@ function view() {
       <div class="card-title"><h2>Appearance</h2></div>
       <div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-set="theme|${v}" class="${(s.theme || 'auto') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     </section>
+
+    ${!bundled()&&store.db?`<section class="card" data-videos>
+      <div class="card-title"><h2>Movement videos</h2></div>
+      <p class="small">Standing Tall · ${installedSize()?'All five levels stored offline · '+(installedSize()/1e6).toFixed(1)+' MB':'Add Standing-Tall-Motion.json for all five levels and both angles.'}</p>
+      <p class="small muted">Videos stay on this device and are excluded from sync and backups.</p>
+      <div class="btn-row">
+        <label class="btn file-btn">${installedSize()?'Replace videos':'Add videos'}<input type="file" accept=".json,application/json" data-video-file></label>
+        ${installedSize()?'<button class="btn ghost" data-remove-videos>Remove</button>':''}
+      </div>
+    </section>`:''}
 
     <div data-account>${accountCard()}</div>
 
@@ -235,7 +271,7 @@ export async function afterSignIn(user) {
       on(sh.el, 'click', '[data-choice]', (e, b) => { resolve(b.dataset.choice); sh.close(); });
     });
     if (!choice) { await sync.signOut(); toast('Signed out'); return; }
-    if (choice === 'erase') { await store.wipe(); applyTheme('auto'); }
+    if (choice === 'erase') await eraseDevice();
   }
   toast(`Signed in as ${user.email}`);
   await sync.attach();
@@ -250,7 +286,7 @@ function signOutFlow() {
   on(sh.el, 'click', '[data-out]', async (e, b) => {
     sh.close();
     await sync.signOut();
-    if (b.dataset.out === 'erase') { await store.wipe(); applyTheme('auto'); }
+    if (b.dataset.out === 'erase') await eraseDevice();
     toast('Signed out');
   });
 }
@@ -292,6 +328,7 @@ async function importFile(f) {
 async function fillVersion(main, again = true) {
   const el = $('[data-version]', main);
   if (!el) return;
+  if (document.getElementById('studio-poses')) { el.textContent='Private offline copy'; return; }
   try {
     const keys = 'caches' in window ? (await caches.keys()).filter((k) => k.startsWith('hb-v')) : [];
     const num = (k) => k.slice(4).split('.').map((x) => parseInt(x, 10) || 0);

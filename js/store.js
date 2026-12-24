@@ -406,7 +406,9 @@ class Store {
       if (this.mode === 'idb') {
         await this.enqueue(async () => {
           const tx = this.db.transaction(['kv', 'log', 'photos'], 'readwrite');
-          tx.objectStore('kv').clear(); tx.objectStore('log').clear(); tx.objectStore('photos').clear();
+          // A workout backup doesn't include or replace local movement media.
+          for (const key of Object.keys(LS)) tx.objectStore('kv').delete(key);
+          tx.objectStore('log').clear(); tx.objectStore('photos').clear();
           await txDone(tx);
         });
       }

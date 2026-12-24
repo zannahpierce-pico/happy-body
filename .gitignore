@@ -5,5 +5,8 @@ tests/shots/
 # Photographed book pages (copyrighted, reference only)
 reference/
 
+# Local artwork for the private movement study
+/generated_images/
+
 # Voice samples from picking the recording voice; only audio/say ships
 audio/samples/

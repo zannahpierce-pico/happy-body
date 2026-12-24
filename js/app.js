@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { migrateStepPhotos } from './photos.js';
 import { sync } from './sync.js';
 import { session } from './session.js';
+import { restoreClips } from './motion/clips.js';
 import { phaseById, repsFor } from './program.js';
 import { byKey } from './data/exercises.js';
 import { $, esc, fmtTime, ICONS, toast, confirmSheet } from './ui.js';
@@ -57,8 +58,9 @@ function drawTopbar() {
     const cur = pos.current;
     title = cur ? `Sequence ${cur.seq}, round ${cur.round} of ${cur.rounds}` : 'Today';
     const left = cur ? minutesLeft(pos) : 0;
-    sub = [week ? `Week ${week}` : esc(phase.label), left ? `about ${left} min left` : ''].filter(Boolean).join(', ');
+    sub = [week ? `Week ${week}` : esc(phase.label), left ? `~${left} min + ${s.timer.relaxMinutes} min to relax` : ''].filter(Boolean).join(' · ');
   }
+  document.body.classList.toggle('following',tab.id==='today' && session.following);
   $('#topbar').innerHTML = `<div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div>${tab.id === 'today' ? clockBlock() : ''}`;
 }
 
@@ -67,9 +69,10 @@ function drawTopbar() {
 function clockBlock() {
   const c = session.clock;
   const btn = (act, label) => `<button class="clock-btn" data-clock="${act}">${label}</button>`;
-  if (c === 'off') return `<div class="right">${btn('start', 'Start workout')}</div>`;
+  if (c === 'off') return '';
   const label = c === 'done' ? 'Session' : c === 'paused' ? 'Paused' : 'Elapsed';
   let acts = '';
+  if (session.following || session.mode === 'relax') return `<div class="right">${label}<br><strong class="tnum" data-elapsed>${fmtTime(session.elapsedMs())}</strong></div>`;
   if (c === 'running') acts = btn('pause', 'Pause') + btn('done', 'Done');
   else if (c === 'paused') acts = btn('start', 'Resume') + btn('restart', 'Start over') + btn('done', 'Done');
   else if (session.mode !== 'complete') acts = (session.entries.length ? btn('start', 'Resume') : '') + btn('restart', 'Start over');
@@ -77,7 +80,7 @@ function clockBlock() {
 }
 
 function onClockAct(act) {
-  if (act === 'start') return session.startClock();
+  if (act === 'start') return session.following ? session.resume() : session.startClock();
   if (act === 'pause') return session.pauseClock();
   if (act === 'restart') return startOver();
   if (act === 'done') return session.finishClock();
@@ -150,7 +153,7 @@ let pendingUpdate = null;
 const BUSY_MODES = new Set(['running', 'paused', 'ready', 'ready-paused', 'relax']);
 function updateWouldInterrupt() {
   const tag = document.activeElement?.tagName;
-  return BUSY_MODES.has(session.mode) || tag === 'INPUT' || tag === 'TEXTAREA';
+  return BUSY_MODES.has(session.mode) || !!$('.sheet-backdrop') || tag === 'INPUT' || tag === 'TEXTAREA';
 }
 function applyUpdate(reg) {
   if (!reg.waiting) return;
@@ -181,6 +184,7 @@ async function boot() {
   }
   migrateStepPhotos().catch((e) => console.warn('step photo migration failed', e));
   await migrateLevels().catch((e) => console.warn('level migration failed', e));
+  await restoreClips(store).catch(e=>console.warn('Local movement videos unavailable',e));
   applyTheme(store.settings.theme);
   // Opened from an emailed sign-in link: take the session out of the address before routing.
   const linked = await sync.takeRedirect().catch((e) => { toast(e.network ? 'You are offline. Open the link again when connected.' : e.message, { error: true, ms: 6000 }); return null; })

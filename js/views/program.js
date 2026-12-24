@@ -68,6 +68,11 @@ function view() {
   const sugg = suggestedPhase(week);
   const inc = increment(s.sex);
   return `<div class="stack">
+    <details class="library">
+      <summary>All 18 exercises <span>Learn & compare</span></summary>
+      ${[1,2,3].map(seq=>`<h3>Sequence ${seq}</h3>${EXERCISES.filter(e=>e.seq===seq).map(e=>
+        `<button data-open="${keyOf(e)}"><span>${e.n}</span>${esc(e.name)}<small>${e.seq===1&&e.n===1?'Study · ':''}Level ${s.levels[keyOf(e)]||5} ›</small></button>`).join('')}`).join('')}
+    </details>
     <section class="card">
       <div class="card-title"><h2>Phase</h2><span class="hint">${week ? `week ${week} of the program` : 'set a start date below'}</span></div>
       <div class="seg" role="radiogroup">

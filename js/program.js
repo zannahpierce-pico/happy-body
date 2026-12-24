@@ -296,6 +296,10 @@ export function repsFor(e, settings) {
 // Describe how reps are split: 2:4 per arm, 2:2 alternating.
 export function repsLabel(e, settings) {
   const r = repsFor(e, settings);
+  if (e.perArm && r%2) {
+    const sides=Array.from({length:r},(_,i)=>repSide(e,i+1,r).replace(' arm',''));
+    return `${r} reps · ${sides.join(' / ')}`;
+  }
   if (e.perArm) return `${r} reps · ${r / 2} per arm`;
   if (e.alternate) return `${r} reps · alternate sides`;
   return `${r} reps`;

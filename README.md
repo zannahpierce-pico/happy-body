@@ -4,14 +4,26 @@ A daily runner for the exercise program in *The Happy Body* (Aniela and Jerzy Gr
 
 ## What it does
 
-- **Today.** Shows where you are (sequence, round, exercise), the tempo timer with a big phase label and per-phase countdown, sound and spoken cues, rep dots, and the six exercise cards for the current sequence. Done advances; the timer finishing logs the exercise and moves on by itself. A relax step closes the day.
+- **Today.** Start workout begins the session clock and the configured countdown. During each set, follow the current step, phase, seconds and rep count. Review pauses both timers. Resume explicitly when ready. More options includes manual logging and a clock-only start. With automatic advance enabled, finishing a set starts the next exercise. A relaxation step closes the day.
 - **Program.** Phase (week 1 / week 2 / week 3 onward), program start date, base weight for 1:1 with every other weight computed from Tables 8.2 and 8.3 and rounded to the half pound, 6 or 3 reps on lifts, a level (1–5) per exercise, the "sore or stiff this week" flow from the week-2 rule, and a history of changes.
 - **Progress.** Three sub-tabs:
   - *Streak*: 28-day grid, current and best streak, per-day details, clear today.
   - *Standards*: the six Happy Body Standards (flexibility, strength, speed, leanness, ideal body weight, posture) with a met/not-yet badge each. Speed fills in from your last complete session and Ideal body weight from daily weigh-ins; the others take check-ins. Strength and Leanness targets come from the book's rule (58% or 45% of body weight across both hands; 10% or 13% body fat) unless you type one. Every test description and target is editable. The test texts follow the book's chapter 2, except that the book does not say which grade of the five flexibility tests counts as the standard. Daily weigh-in with a 90-day trend chart, target line and weekly change.
   - *Photos*: dated progress photos tagged front / side / back, a first-vs-latest side-by-side compare with date pickers, and a gallery. Photos are downscaled to 1280 px, stored on the device, and included in backups.
 - **Settings.** Cues, get-ready countdown, auto-start, relax length, keep-awake, theme, account (sign in, last synced, sync now, sign out), backup export/import, erase.
-- **Exercise detail.** Setup, numbered steps, five levels, tempo, purpose. Steps and levels show the book's photos once they have been imported (see below), or original line drawings until then. Tap a photo to see it full screen; **Book page** shows the whole page, with tap to zoom.
+- **Exercise detail.** Preview any exercise from Program. Select a level or a step to compare it with imported book photos. **Book page** opens beside the demonstration. Tap the page to zoom. Only **Use level** saves a previewed level, and a set already underway keeps its original level.
+
+## Standing Tall videos
+
+With the videos installed, **Today → Start workout** plays the selected level from a fixed three-quarter angle. The workout timer controls each rep. Levels 1–4 fit the shorter lift and return into the existing 11 seconds. Level 5 adds the reach and hold. Tap **Review** to pause at the current frame and switch angles or study an individual step. Close the review and tap **Resume** to continue.
+
+In the installed app, choose **Settings → Movement videos → Add videos** and select `Standing-Tall-Motion.json` once per device. The videos work offline and stay out of account sync and backups. You can remove them from the same section. Without videos, or with reduced motion enabled, Today uses photos or diagrams. Other exercises keep their step illustrations.
+
+## Private local preview
+
+With the original files in `reference/` and `generated_images/` and esbuild available to Node, run `node scripts/private-build.cjs`. With all ten local MP4s present, the build embeds the videos in `reference/Happy-Body.html` and creates `reference/Standing-Tall-Motion.json` for the installed app. The JSON contains only the videos. Keep both files private. Open the HTML directly for a self-contained app with the book photos, separate settings and log, and sync disabled. The built-in media stay outside exports.
+
+Run `node --test tests/*.test.mjs` for the logic and movement checks. With Playwright and Chromium installed, run `node tests/e2e-movement.cjs` after rebuilding the private copy. This test intercepts browser requests locally and uses a fresh test log.
 
 ## Hosting and installing on an iPhone
 

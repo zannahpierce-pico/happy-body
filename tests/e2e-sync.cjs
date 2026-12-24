@@ -214,7 +214,7 @@ const step = (s) => console.log('·', s);
   await solo.page.reload(); // let the worker control the page
   await solo.ctx.setOffline(true);
   await solo.page.reload();
-  await solo.page.goto(base + '#today'); await solo.page.waitForSelector('[data-act="done"]');
+  await solo.page.goto(base + '#today'); await solo.page.click('.more summary');
   await solo.page.click('[data-act="done"]');
   await solo.page.waitForFunction(() => window.hb.store.log.length === 1);
 

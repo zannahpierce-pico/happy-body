@@ -163,9 +163,9 @@ const KINDS = {
       standing({ db: DB2 }),
     ],
     levels: () => [
-      standing({ arms: armsAt(90, 90), db: DB2 }),
-      standing({ arms: armsAt(-60, 95), db: DB2 }),
-      standing({ arms: armsAt(-20, 100), db: DB2 }),
+      standing({ arms: armsAt(-90, 90), db: DB2 }),
+      standing({ arms: armsAt(-25, 95), db: DB2 }),
+      standing({ arms: armsAt(5, 100), db: DB2 }),
       standing({ arms: armsAt(90, 90), db: DB2 }),
       standing({ arms: armsAt(90, 90), heels: true, db: DB2 }),
     ],

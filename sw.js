@@ -1,11 +1,20 @@
 // Service worker: precache everything on install, serve cache-first, and tell the
 // page when a new version is waiting. Bump VERSION whenever any file changes.
-const VERSION = 'hb-v2.1.26';
+const VERSION = 'hb-v2.3.0';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
+  './css/movement.css',
+  './js/motion/mesh.js',
+  './js/motion/render.js',
+  './js/motion/standing.js',
+  './js/motion/clips.js',
+  './js/motion/follow.js',
+  './js/motion/kit.jpg',
+  './js/motion/face.jpg',
+  './js/views/learn.js',
   './js/app.js',
   './js/ui.js',
   './js/store.js',
@@ -120,6 +129,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  // Local development media and private references aren't app assets.
+  if (url.pathname.startsWith(new URL('./reference/',self.registration.scope).pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const hit = await cache.match(req, { ignoreSearch: true });

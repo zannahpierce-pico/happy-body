@@ -2,10 +2,11 @@
 // running tempo timer, cues, and the Done / Skip / Undo actions.
 
 import { store } from './store.js';
-import { byKey } from './data/exercises.js';
+import { byKey, key as keyOf } from './data/exercises.js';
 import { positionFor, today, repsFor, weightFor, loadFor, loadSpeech, repSide, programWeek } from './program.js';
 import { TempoTimer, countdown } from './timer.js';
 import * as audio from './audio.js';
+import { workoutPhases } from './motion/standing.js';
 import { keepAwake } from './wakelock.js';
 
 class Session {
@@ -13,6 +14,7 @@ class Session {
     this.mode = 'idle';     // idle | ready | running | paused | relax | complete
     this.timer = null;
     this.tstate = null;     // latest timer state
+    this.savingSet = false;
     this.listeners = new Set();
     this.day = today();
     store.subscribe((what) => {
@@ -33,6 +35,11 @@ class Session {
   }
 
   get settings() { return store.settings; }
+  // Keep the current set's load, reps and level stable during a review or sync.
+  settingsFor(e) {
+    return e && this.active?.key === keyOf(e) ? this.active.settings : this.settings;
+  }
+  get following() { return ['ready','ready-paused','running','paused'].includes(this.mode); }
   get entries() { return store.entriesForDay(this.day); }
   get meta() { return store.today && store.today.day === this.day ? store.today : null; }
   get position() { return positionFor(this.settings.phase, this.entries); }
@@ -67,7 +74,7 @@ class Session {
     }
   }
   async pauseClock() {
-    if (this.mode === 'running' || this.mode === 'ready') this.pause(); // pauses the clock too
+    if (this.mode === 'running' || this.mode === 'ready') return this.pause(); // pauses the clock too
     else await this.holdClock();
   }
   async holdClock() {
@@ -92,7 +99,15 @@ class Session {
   }
 
   refresh() {
+    // addEntry publishes the new log before its storage operation settles.
+    // Wait for the write before drawing or starting the next exercise.
+    if (this.savingSet) return;
     const pos = this.position;
+    if (this.active && (this.active.index !== pos.index || this.active.key !== pos.current?.key)) {
+      // Another device changed the next unlogged set while we were following.
+      this.stopTimer();
+      this.mode = 'idle';
+    }
     if (pos.complete) {
       if (this.mode !== 'relax') {
         this.stopTimer();
@@ -108,6 +123,7 @@ class Session {
   async touchStart() { await this.startClock(); }
 
   stopTimer() {
+    this.active = null;
     if (this.timer) { this.timer.stop(); this.timer = null; }
     this.tstate = null;
     audio.release();
@@ -125,22 +141,29 @@ class Session {
   // ── Actions ──
   // Start the current exercise: optional get-ready countdown, then the tempo timer.
   async start({ skipReady = false } = {}) {
+    if (this.savingSet || this.active) return;
     const e = this.exercise;
     if (!e) return;
     // Everything audible happens before the first await, so iOS still counts it
     // as part of the tap.
     this.stopTimer();
+    const key = keyOf(e);
+    const active = {key, index:this.position.index, settings:structuredClone(this.settings)};
+    this.active = active;
     this.configureAudio();
     const ready = skipReady ? 0 : (this.settings.timer.getReady || 0);
     // What to pick up, said after "Next, …". A load with no recording is
     // synthesized a moment after the tap, which Safari only allows once primed.
     const load = ready > 0 ? loadSpeech(e, this.settings) : [];
-    audio.unlock({ prime: !(ready > 0) || !load.every(audio.hasClip) });
+    const phases = workoutPhases(e, active.settings.levels[key] || 5);
+    audio.unlock({ prime: this.settings.timer.voice && (!ready || !load.every(audio.hasClip) || phases.some(([label])=>!audio.hasClip(label))) });
     if (ready > 0) {
       audio.say(`Next, ${e.name}`);
       audio.sayAll(load);
     }
-    await this.touchStart();
+    try { await this.touchStart(); }
+    catch (err) { this.reset(); throw err; }
+    if (this.active !== active) return;
     if (this.settings.timer.keepAwake !== false) keepAwake(true);
     if (ready > 0) {
       this.mode = 'ready';
@@ -160,13 +183,16 @@ class Session {
   }
 
   runExercise(e) {
+    const active = this.active;
     this.stopTimer();
+    this.active = active;
     if (this.settings.timer.keepAwake !== false) keepAwake(true);
-    const reps = repsFor(e, this.settings);
+    const snapshot = this.settingsFor(e);
+    const reps = repsFor(e, snapshot);
     this.mode = 'running';
     audio.cue('start');
     this.timer = new TempoTimer({
-      phases: e.phases, reps,
+      phases: workoutPhases(e, snapshot.levels[keyOf(e)] || 5), reps,
       onUpdate: (s) => { this.tstate = s; this.emit('tick', s); },
       onPhase: (s) => {
         audio.cue(s.kind);
@@ -175,18 +201,10 @@ class Session {
         audio.say(s.label, { interrupt: !side });
       },
       onRepEnd: (rep, s) => { if (!s.done) audio.cue('repEnd'); },
-      onDone: () => this.onTimerDone(e),
+      onDone: () => this.finishSet({timed:true}),
     });
     this.timer.start();
     this.emit('state');
-  }
-
-  async onTimerDone(e) {
-    audio.cue('done');
-    audio.say('Done', { interrupt: false });
-    const secs = Math.round((this.timer?.totalMs || 0) / 1000);
-    await this.logDone(e, { timed: true, secs });
-    this.afterAdvance();
   }
 
   afterAdvance() {
@@ -209,10 +227,10 @@ class Session {
     keepAwake(false);
     this.mode = this.mode === 'ready' ? 'ready-paused' : 'paused';
     this.emit('state');
-    this.holdClock();
+    return this.holdClock();
   }
   resume() {
-    if (!this.timer) return;
+    if (!this.timer || !['ready-paused','paused'].includes(this.mode)) return;
     audio.unlock({ prime: false });
     if (this.settings.timer.keepAwake !== false) keepAwake(true);
     this.timer.resume();
@@ -233,14 +251,18 @@ class Session {
     this.emit('state');
   }
   skipReady() {
-    if (this.mode === 'ready' || this.mode === 'ready-paused') this.start({ skipReady: true });
+    if (this.mode !== 'ready' && this.mode !== 'ready-paused') return;
+    audio.unlock({ prime:false });
+    audio.hush();
+    this.startClock();
+    this.runExercise(this.exercise);
   }
 
-  async logDone(e, { timed = false, secs = null, skipped = false } = {}) {
+  async logDone(e, { timed = false, secs = null, skipped = false, snapshot = this.settingsFor(e) } = {}) {
     const pos = this.position;
     const slot = pos.current;
     if (!slot) return;
-    const s = this.settings;
+    const s = snapshot;
     await store.addEntry({
       key: slot.key, seq: slot.seq, n: slot.n, round: slot.round, rounds: slot.rounds,
       phase: s.phase, skipped, timed, secs,
@@ -248,30 +270,37 @@ class Session {
     });
   }
 
-  // Manual Done: log the current exercise regardless of timer.
-  async done() {
-    const e = this.exercise;
-    if (!e) return;
-    audio.unlock();
-    this.configureAudio();
-    await this.touchStart();
-    const secs = this.tstate && this.mode !== 'ready' ? Math.round(this.tstate.elapsedMs / 1000) : null;
-    const wasRunning = this.mode === 'running' || this.mode === 'paused';
-    this.stopTimer();
-    audio.cue('done');
-    await this.logDone(e, { timed: false, secs });
-    if (wasRunning) this.afterAdvance();
-    else { this.mode = this.position.complete ? 'relaxWait' : 'idle'; this.emit('state'); }
-  }
+  done() { return this.finishSet(); }
+  skip() { return this.finishSet({skipped:true}); }
 
-  async skip() {
+  // Only one writer may claim a set. A double tap or a tap at the final
+  // timer boundary must never log the exercise that follows it.
+  async finishSet({timed=false, skipped=false}={}) {
     const e = this.exercise;
-    if (!e) return;
-    await this.touchStart();
+    if (!e || this.savingSet) return;
+    this.savingSet = true;
+    const index = this.position.index;
+    const wasRunning = this.mode === 'running' || this.mode === 'paused';
+    const secs = !skipped && wasRunning && this.tstate ? Math.round(this.tstate.elapsedMs / 1000) : null;
+    const snapshot = this.settingsFor(e);
     this.stopTimer();
-    await this.logDone(e, { skipped: true });
-    this.mode = this.position.complete ? 'relaxWait' : 'idle';
-    this.emit('state');
+    this.mode = 'idle';
+    let logged = false;
+    try {
+      if (!timed) {
+        if (!skipped) { audio.unlock({prime:false}); this.configureAudio(); }
+        await this.touchStart();
+      }
+      if (this.position.index !== index || this.exercise !== e) return;
+      if (!skipped) audio.cue('done');
+      if (timed) audio.say('Done', {interrupt:false});
+      await this.logDone(e,{timed,skipped,secs,snapshot});
+      logged = true;
+    } finally {
+      this.savingSet = false;
+      if (logged && wasRunning && !skipped) this.afterAdvance();
+      else this.refresh();
+    }
   }
 
   async undo() {

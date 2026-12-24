@@ -3,6 +3,7 @@ const { chromium, devices } = require('playwright');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const assert = require('node:assert/strict');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = process.env.OUT || path.join(ROOT, 'tests', 'shots');
@@ -49,6 +50,7 @@ const server = http.createServer((req, res) => {
   await page.screenshot({ path: `${OUT}/05-running.png`, fullPage: false });
   await page.click('[data-act="done"]');
   await page.waitForTimeout(300);
+  await page.click('.more summary');
   await page.click('[data-act="done"]'); // 1:2 done without timer
   await page.waitForTimeout(300);
   let entries = await page.evaluate(() => window.hb.store.log.length);
@@ -86,10 +88,11 @@ const server = http.createServer((req, res) => {
   await page.click('.ex-row');
   await page.waitForSelector('.sheet'); await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/06-exercise.png`, fullPage: false });
-  await page.click('[data-level="3"]');
-  await page.waitForTimeout(200);
+  await page.click('[data-level="2"]');
+  assert.equal(await page.evaluate(() => window.hb.store.settings.levels['1:1']),3);
+  await page.click('[data-use]');
   const lv = await page.evaluate(() => window.hb.store.settings.levels['1:1']);
-  console.log('level after tap:', lv);
+  assert.equal(lv,2);
   await page.click('.sheet .close');
 
   // Complete the day quickly via store, check relax + complete states and streak
