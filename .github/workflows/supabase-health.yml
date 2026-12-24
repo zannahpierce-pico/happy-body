@@ -1,0 +1,30 @@
+name: Supabase daily health
+on:
+  schedule:
+    - cron: '17 13 * * *' # Once a day, 13:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the Happy Body database responds
+        env:
+          SUPABASE_URL: https://dokuxddmlzxgypktbydx.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_HvKOgZk-B6paIfgyHiahZQ_t8neEwUy
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=$(curl --fail --silent --show-error --connect-timeout 8 --max-time 20 \
+            --retry 2 --retry-delay 10 --retry-connrefused \
+            --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            --header 'Cache-Control: no-cache' \
+            "$SUPABASE_URL/rest/v1/rpc/hb_daily_health")
+          if [[ "$result" != "1" ]]; then
+            echo "::error::Supabase returned an unexpected health response."
+            exit 1
+          fi
+          echo "Happy Body database responded."

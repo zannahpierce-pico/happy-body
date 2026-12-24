@@ -38,7 +38,7 @@ function config() {
 // Storage object names: photo keys contain ':', keep names to [A-Za-z0-9-] plus escapes.
 export const objectName = (k) => k.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`);
 
-const netErr = () => Object.assign(new Error('Offline'), { network: true });
+const netErr = () => Object.assign(new Error(navigator.onLine === false ? 'Offline' : 'Cannot reach the sync server.'), { network: true });
 const errMsg = (j, status) => j?.msg || j?.error_description || j?.message || j?.error || `Server error ${status}`;
 
 class Sync {
@@ -61,11 +61,13 @@ class Sync {
   // Signed in from an emailed link, and afterSignIn has not attached this device yet.
   get pendingAttach() { return !!this.session?.pending; }
   get lastSynced() { return store.syncMeta.lastSynced; }
+  get expired() { return !!this.session?.expired && !!store.syncMeta.userId; }
+  get overdue() { return !!this.lastSynced && Date.now() - this.lastSynced >= 86400000; }
 
   start() {
     // Keep the store's idea of who is signed in in step with the saved session.
     if (this.user && !this.pendingAttach && store.syncMeta.userId !== this.user.id) store.setSyncUser(this.user.id);
-    if (!this.user && store.syncMeta.userId) store.setSyncUser(null);
+    if (!this.user && !this.expired && store.syncMeta.userId) store.setSyncUser(null);
     store.subscribe((what) => { if (what === 'dirty') this.schedule(); });
     window.addEventListener('online', () => this.schedule(0));
     window.addEventListener('offline', () => { if (this.user) this.setState('offline'); });
@@ -172,8 +174,12 @@ class Sync {
       this.keep(await this.auth('token?grant_type=refresh_token', { refresh_token: this.session.refresh_token }));
       return this.session.access_token;
     } catch (e) {
-      if (e.network || !(e.status >= 400 && e.status < 500)) throw e;
-      await this.signOut(); // the data stays on this device; signing in again pushes it
+      if (![400, 401, 403].includes(e.status)) throw e;
+      // A rejected refresh is different from choosing Sign out. Preserve the
+      // queue and last successful sync across reloads, but discard credentials.
+      this.session = { expired: true };
+      lsSet(AUTH, this.session);
+      clearTimeout(this.timer);
       throw new Error('Your sign-in expired. Sign in again to keep syncing.');
     }
   }
@@ -212,12 +218,18 @@ class Sync {
     this.setState('syncing');
     try {
       // Pull first so a newer copy elsewhere wins before anything here is uploaded over it.
-      await this.pull();
+      const uid = this.user.id;
+      const { cursor, photoError } = await this.pull();
+      if (this.user?.id !== uid) return;
       await this.push();
+      if (this.user?.id !== uid) return;
+      if (photoError) throw photoError;
+      store.setSyncDone(cursor);
       this.setState('idle');
     } catch (e) {
       console.warn('sync failed', e);
-      this.setState(e.network ? 'offline' : 'error', e.message || String(e));
+      if (!this.user && !this.expired) return;
+      this.setState(navigator.onLine === false ? 'offline' : 'error', e.message || String(e));
     }
   }
 
@@ -233,18 +245,23 @@ class Sync {
     const uid = this.user.id;
     // Download photo files a few at a time; a fresh device may need well over a hundred.
     const queue = res.fetch.filter((f) => typeof f.data?.path === 'string' && f.data.path.startsWith(`${uid}/`));
+    let photoError;
     const worker = async () => {
       for (let f; (f = queue.shift());) {
         try {
           const r = await this.req(`/storage/v1/object/authenticated/${BUCKET}/${f.data.path}`, { raw: true });
           const blob = await r.blob();
           await store.putSyncedPhoto(f.id, f.data.type ? new Blob([blob], { type: f.data.type }) : blob, f.updated_at);
-        } catch (e) { if (e.network) { queue.length = 0; throw e; } console.warn('photo download failed', f.id, e); }
+        } catch (e) {
+          if (e.network || this.expired) { queue.length = 0; throw e; }
+          // Keep pushing workout changes, but retry missing photos next cycle.
+          photoError = e;
+        }
       }
     };
     await Promise.all(Array.from({ length: 4 }, worker));
     for (const r of res.remove) await store.removeSyncedPhoto(r.id, r.updated_at);
-    store.setSyncDone(rows.reduce((m, r) => Math.max(m, Number(r.synced_at) || 0), 0));
+    return { cursor: rows.reduce((m, r) => Math.max(m, Number(r.synced_at) || 0), 0), photoError };
   }
 
   upsert(rows) {

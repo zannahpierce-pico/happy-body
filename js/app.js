@@ -41,6 +41,42 @@ function route() {
   drawTopbar();
 }
 
+function watchSync() {
+  const notice = $('#sync-notice');
+  const title = $('strong', notice), detail = $('span', notice);
+  function update() {
+    let reason = '';
+    if (sync.configured && !sync.pendingAttach) {
+      if (sync.expired) reason = 'Sign-in expired. Sign in again.';
+      else if (sync.user) {
+        if (sync.state === 'offline' || !navigator.onLine) reason = 'Offline. Sync will retry when connected.';
+        else if (sync.state === 'error') reason = 'Sync failed. Check the server or connection.';
+        else if (sync.overdue) reason = 'Sync overdue';
+      }
+    }
+    notice.hidden = !reason;
+    if (!reason) return;
+    const n = store.syncPending;
+    const text = (sync.overdue ? 'No successful sync in 24 hours. ' : '') +
+      n + (n === 1 ? ' change waiting' : ' changes waiting');
+    if (title.textContent !== reason) title.textContent = reason;
+    if (detail.textContent !== text) detail.textContent = text;
+  }
+  $('button', notice).addEventListener('click', () => {
+    location.hash = 'settings';
+    route();
+    const account = $('[data-account]');
+    account.tabIndex = -1;
+    account.focus({ preventScroll: true });
+    account.scrollIntoView({ block: 'center' });
+  });
+  sync.subscribe(update);
+  store.subscribe(what => { if (['dirty', 'import', 'videos'].includes(what)) update(); });
+  document.addEventListener('visibilitychange', update);
+  setInterval(update, 60000);
+  update();
+}
+
 function drawNav() {
   $('#nav').innerHTML = TABS.map((t) => `<button data-tab="${t.id}" aria-label="${t.label}">${t.icon}<span>${t.label}</span></button>`).join('');
   $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) location.hash = b.dataset.tab; });
@@ -198,6 +234,7 @@ async function boot() {
   session.subscribe((what) => { if (what === 'state') { drawTopbar(); maybeApplyUpdate(); } });
   session.refresh();
   sync.start();
+  watchSync();
   if (linked) settingsView.afterSignIn(linked);
   registerSW();
   window.hb = { store, session, sync }; // handy in the console

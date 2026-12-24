@@ -61,7 +61,7 @@ The app has to stay a static site on GitHub Pages, so the backend must be callab
 - **Supabase** (chosen): email + password and emailed sign-in links, Postgres with row-level security so each signed-in person can only read and write their own rows, and a private Storage bucket for photos with the same per-person rule. The free plan (500 MB database, 1 GB files, 50,000 monthly users) is far more than two people need: a year of daily workouts is a few MB of rows, and photos are downscaled before storing. Everything is plain HTTPS, so the app talks to it with `fetch` and ships no SDK.
 - **Firebase** was the alternative. Firestore and Auth would do, but new Cloud Storage buckets now require the pay-as-you-go Blaze plan, so photo sync would mean putting a card on file.
 
-One free-plan catch: Supabase pauses a free project after about a week with no traffic. Daily use keeps it awake; if it does pause, the app keeps working offline and shows "Sync failed" until you press **Restore** in the Supabase dashboard.
+Supabase may pause a free project after a week with too little database activity. If that happens, workouts still work offline. Resume the project in the Supabase dashboard, then use **Sync now**.
 
 ### One-time backend setup
 
@@ -85,6 +85,14 @@ The free plan's built-in email sender is rate limited (a few emails an hour), wh
 - Signing out keeps the data on the device (or erases it, if you choose). Signing in to a different account on a device that holds someone else's data asks whether to erase it first. **Erase all data** erases this device only and signs out; the account keeps its copy.
 - Settings shows the account, the last synced time, and how many changes are waiting.
 - Device clocks decide ties, so keep automatic time on (the default on phones and computers).
+
+### Sync warnings and daily database check
+
+After 24 hours without a successful sync, the app shows a warning above the main screen. It also flags an offline device, an expired sign-in or a sync failure. Tap **Account** for the last successful sync and pending count. Warnings stay out of the way during a timed exercise. The timestamp advances only after the downloads and uploads finish successfully.
+
+[Supabase daily health](https://github.com/zannahpierce-pico/happy-body/actions/workflows/supabase-health.yml) runs once a day at 13:17 UTC and on manual dispatch. It checks the Data API using the app's publishable key. The [database function](supabase/health.sql) returns only the number 1 and uses no tables. It does not change the app's sync time. For a new project, run that SQL once and set the project URL and publishable key in the workflow. Never supply an administrator key.
+
+A failure appears in GitHub Actions. Notifications follow your GitHub preferences. [Supabase can still pause lightly used free projects](https://supabase.com/docs/guides/platform/free-project-pausing). [GitHub disables scheduled workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) after 60 days without public repository activity.
 
 ## Where the data lives
 

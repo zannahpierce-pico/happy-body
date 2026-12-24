@@ -68,6 +68,15 @@ svg { display: block; }
 .topbar .right { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; text-align: right; }
 .topbar .right strong { color: var(--text); font-size: 15px; }
 
+#sync-notice:not([hidden]) {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-left: 3px solid var(--red); padding: 8px 12px; margin-bottom: 14px;
+  background: var(--line-2); font-size: 14px;
+}
+#sync-notice span { display: block; font-size: 13px; margin-top: 2px; }
+#sync-notice button { flex-shrink: 0; min-height: 40px; }
+/* Never move the workout controls during a rep. */
+.following #sync-notice:not([hidden]) { display: none; }
 main { padding-bottom: 16px; }
 .stack > * + * { margin-top: 18px; }
 

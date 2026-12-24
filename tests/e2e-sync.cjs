@@ -151,6 +151,7 @@ const step = (s) => console.log('·', s);
   await phone.page.goto(base + '#settings'); await phone.page.waitForSelector('[data-sync-state]');
   assert.match(await phone.page.textContent('[data-sync-state]'), /Offline/);
   assert.equal(await phone.page.textContent('[data-sync-pending]'), '1');
+  assert.match(await phone.page.innerText('#sync-notice'), /Offline.*[\s\S]*1 change waiting/);
   await phone.page.screenshot({ path: `${OUT}/32-account-offline.png`, fullPage: true });
   await phone.ctx.setOffline(false);
   await settled(phone); // the online event triggers the sync
@@ -204,6 +205,50 @@ const step = (s) => console.log('·', s);
   await syncNow(phone);
   assert.equal((await state(phone)).log.includes('d-1'), false);
 
+  step('stale sync, a failed upload, and a rejected sign-in stay visible until recovery');
+  const probe = await open('sync warnings');
+  const p = probe.page;
+  await signIn(probe, 'monitor@example.com', 'test password', {create:true});
+  await p.goto(base + '#today');
+  assert.ok(await p.isHidden('#sync-notice'));
+  const before = await p.evaluate(() => {
+    hb.store.syncMeta.lastSynced = Date.now() - 25 * 3600000;
+    hb.sync.emit();
+    return hb.sync.lastSynced;
+  });
+  assert.match(await p.innerText('#sync-notice'), /No successful sync in 24 hours/);
+  await p.click('#sync-notice button');
+  assert.ok(await p.isVisible('[data-account]'));
+  assert.match(await p.innerText('[data-sync-state]'), /overdue/);
+  await addEntry(probe,'queued');
+  await p.route('**/rest/v1/hb_records*', route => route.request().method() === 'POST'
+    ? route.fulfill({status:503, headers:{'access-control-allow-origin':'*'},json:{message:'Server unavailable'}})
+    : route.continue());
+  await p.evaluate(() => hb.sync.syncNow());
+  assert.equal((await state(probe)).lastSynced,before);
+  assert.match(await p.innerText('#sync-notice'), /Sync failed[\s\S]*1 change waiting/);
+  await p.goto(base + '#today');
+  await p.waitForSelector('#sync-notice');
+  await p.screenshot({path:OUT+'/33-failed-sync.png'});
+  await p.unroute('**/rest/v1/hb_records*');
+  await syncNow(probe);
+  assert.ok(await p.isHidden('#sync-notice'));
+  assert.ok((await state(probe)).lastSynced > before);
+
+  await addEntry(probe,'newer');
+  await p.evaluate(() => {
+    hb.sync.session.expires_at = 0;
+    hb.sync.session.refresh_token = 'expired';
+    return hb.sync.syncNow();
+  });
+  assert.match(await p.innerText('#sync-notice'), /Sign-in expired[\s\S]*1 change waiting/);
+  await p.reload();
+  await p.waitForSelector('#sync-notice');
+  assert.match(await p.innerText('#sync-notice'), /Sign-in expired[\s\S]*1 change waiting/);
+  await signIn(probe, 'monitor@example.com', 'test password');
+  assert.ok(await p.isHidden('#sync-notice'));
+  assert.ok(fake.dump().rows.some(row => row.id === 'newer' && row.kind === 'log'));
+
   // ── No account, no network: still a full app ──
   step('signed out and offline from the service worker cache');
   const solo = await open('solo', { sw: true, noSync: true });
@@ -214,6 +259,7 @@ const step = (s) => console.log('·', s);
   await solo.page.reload(); // let the worker control the page
   await solo.ctx.setOffline(true);
   await solo.page.reload();
+  assert.ok(await solo.page.isHidden('#sync-notice'));
   await solo.page.goto(base + '#today'); await solo.page.click('.more summary');
   await solo.page.click('[data-act="done"]');
   await solo.page.waitForFunction(() => window.hb.store.log.length === 1);

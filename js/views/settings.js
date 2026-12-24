@@ -202,8 +202,8 @@ function accountCard() {
     </section>`;
   }
   const st = sync.state;
-  const dot = st === 'error' ? 'err' : st === 'syncing' || st === 'offline' ? 'pending' : '';
-  const status = st === 'syncing' ? 'Syncing…' : st === 'offline' ? 'Offline' : st === 'error' ? 'Sync failed' : 'Synced';
+  const dot = st === 'error' || sync.overdue ? 'err' : st === 'syncing' || st === 'offline' ? 'pending' : '';
+  const status = st === 'syncing' ? 'Syncing…' : st === 'offline' ? 'Offline' : st === 'error' ? 'Sync failed' : sync.overdue ? 'Sync overdue' : !sync.lastSynced || store.syncPending ? 'Pending' : 'Synced';
   const last = sync.lastSynced;
   return `<section class="card">
     <div class="card-title"><h2>Account</h2><span class="small muted" data-sync-state><span class="save-dot ${dot}"></span>${status}</span></div>
