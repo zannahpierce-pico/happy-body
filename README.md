@@ -11,26 +11,36 @@ A daily runner for the exercise program in *The Happy Body* (Aniela and Jerzy Gr
   - *Standards*: the six Happy Body Standards (flexibility, strength, speed, leanness, ideal body weight, posture) with a met/not-yet badge each. Speed fills in from your last complete session and Ideal body weight from daily weigh-ins; the others take check-ins. Strength and Leanness targets come from the book's rule (58% or 45% of body weight across both hands; 10% or 13% body fat) unless you type one. Every test description and target is editable. The test texts follow the book's chapter 2, except that the book does not say which grade of the five flexibility tests counts as the standard. Daily weigh-in with a 90-day trend chart, target line and weekly change.
   - *Photos*: dated progress photos tagged front / side / back, a first-vs-latest side-by-side compare with date pickers, and a gallery. Photos are downscaled to 1280 px, stored on the device, and included in backups.
 - **Settings.** Cues, get-ready countdown, auto-start, relax length, keep-awake, theme, account (sign in, last synced, sync now, sign out), backup export/import, erase.
-- **Exercise detail.** Preview any exercise from Program. Select a level or a step to compare it with imported book photos. **Book page** opens beside the demonstration. Tap the page to zoom. Only **Use level** saves a previewed level, and a set already underway keeps its original level.
+- **Exercise detail.** Preview any exercise from Program. Select a level or a step to compare it with private book photos. **Book page** opens beside the demonstration. Tap the page to zoom. Only **Use level** saves a previewed level, and a set already underway keeps its original level.
 
 ## Standing Tall videos
 
 With the videos installed, **Today → Start workout** plays the selected level from a fixed three-quarter angle. The workout timer controls each rep. Levels 1–4 fit the shorter lift and return into the existing 11 seconds. Level 5 adds the reach and hold. Tap **Review** to pause at the current frame and switch angles or study an individual step. Close the review and tap **Resume** to continue.
 
-In the installed app, choose **Settings → Movement videos → Add videos** and select `Standing-Tall-Motion.json` once per device. The videos work offline and stay out of account sync and backups. You can remove them from the same section. Without videos, or with reduced motion enabled, Today uses photos or diagrams. Other exercises keep their step illustrations.
+## Deploy the private library
+
+Each member signs in with their own account. **Settings → Private exercise library** shows when photos and videos are ready offline. Use **Account → Sync now** to check immediately. Signing out clears the library cache. Personal progress photos, logs and settings remain per account.
+
+From the project folder on the publishing Mac, use Node 22 or newer. Commit reviewed code changes first. Media-only updates need no commit.
+
+```sh
+npm run deploy -- --check
+npm run deploy
+```
+
+The optional first command validates the complete local set offline. The second pushes committed main to the public Pages repository, then prints a one-time local link. Open it within 15 minutes in the browser signed in to Happy Body as the publisher. Choose **Continue to Happy Body**, then **Publish to both accounts**. Keep both tabs open until confirmation. A plain Git push updates only code.
+
+The command reads only the exercise slots in `reference/happy-body-book-photos.json` and `reference/Standing-Tall-L1.mp4` through `L5.mp4` with their `-side.mp4` counterparts. Keep these and all backups outside Git. The temporary server listens only on the publishing computer. Authentication stays in the Happy Body tab. The page uploads changed files to the private Supabase bucket, then updates the release in one database write. If interrupted, rerun the command. The previous release remains available. Older files remain in private storage and count toward usage.
 
 ## Private local preview
 
-With the original files in `reference/` and `generated_images/` and esbuild available to Node, run `node scripts/private-build.cjs`. With all ten local MP4s present, the build embeds the videos in `reference/Happy-Body.html` and creates `reference/Standing-Tall-Motion.json` for the installed app. The JSON contains only the videos. Keep both files private. Open the HTML directly for a self-contained app with the book photos, separate settings and log, and sync disabled. The built-in media stay outside exports.
+With the original files in `reference/` and `generated_images/` and esbuild available to Node, run `node scripts/private-build.cjs`. With all ten local MP4s present, the build embeds the videos in `reference/Happy-Body.html` and creates `reference/Standing-Tall-Motion.json` as a local archive. The JSON contains only the videos. Keep both files private. Open the HTML directly for a self-contained app with the book photos, separate settings and log, and sync disabled. The built-in media stay outside exports.
 
 Run `node --test tests/*.test.mjs` for the logic and movement checks. With Playwright and Chromium installed, run `node tests/e2e-movement.cjs` after rebuilding the private copy. This test intercepts browser requests locally and uses a fresh test log.
 
 ## Hosting and installing on an iPhone
 
-The app needs to be served over HTTPS for the service worker (offline) and home-screen install to work. Any static host works:
-
-- **GitHub Pages**: push this folder to a repository, enable Pages on the branch, open the URL.
-- **Netlify / Cloudflare Pages / Vercel**: drag the folder in, or point at the repository. No build command, publish directory is the folder itself.
+The service worker needs HTTPS. GitHub Pages serves the committed files on main. Never deploy the working directory directly because it can contain private references and personal backups.
 
 Then on the iPhone, open the URL in Safari, tap **Share → Add to Home Screen**. Launch it from the icon: it runs full screen, works offline, keeps the screen awake while a timer runs, and plays cues.
 
@@ -38,21 +48,21 @@ For local testing on a computer:
 
 ```
 cd happy-body
-python3 -m http.server 8080
+python3 -m http.server 8080 --bind 127.0.0.1
 # open http://localhost:8080
 ```
 
 ## Releasing a change
 
-Every file is precached by the service worker. After changing anything, bump `VERSION` in `sw.js` (for example `hb-v1.0.1`). Installed copies then show an "Update" banner on next launch.
+Bump `VERSION` in `sw.js` for app code changes. Installed copies update automatically when idle or show an **Update** banner during a workout. A media-only update needs no service worker change.
 
 ## Book photos
 
-The book's photos are copyrighted, and this repository and its Pages site are public, so they are not part of the app. They are loaded per person instead: a backup-format file holding one cropped photo per step and level (photo keys `seq:n:step:i` and `seq:n:level:i`) plus the whole page (`seq:n:page:0`). Import it once with **Settings → Backup → Import → Merge** while signed in; sync copies the photos to your private storage and your other devices pick them up with **Sync now**. Keep the file out of the repository (`reference/` is ignored).
+A single private library contains 18 page views, 94 step entries and 90 level entries. The public app uses drawings until a member signs in and syncs. The library stays outside personal backups. Old privately imported book files are left in place and no longer used by the installed app.
 
 ## Accounts and sync
 
-Each person (Zannah, Dan) signs in with their own email from **Settings → Account** and their settings, workout log, program history, today's session, progress (standards, check-ins, weigh-ins, photo metadata) and photos follow them between their iPhone and computer. Signing in is optional: signed out, or offline, the app works exactly as before.
+Each person (Zannah, Dan) signs in with their own email from **Settings → Account** and their settings, workout log, program history, today's session, progress (standards, check-ins, weigh-ins, photo metadata) and photos follow them between their iPhone and computer. The timer and workout log still work without an account.
 
 ### Why Supabase
 
@@ -69,8 +79,9 @@ Supabase may pause a free project after a week with too little database activity
 2. **SQL Editor → New query**, paste [`supabase/setup.sql`](supabase/setup.sql), **Run**. It creates the `hb_records` table, the private `hb-photos` bucket, and the row-level security policies. It is safe to run again.
 3. **Project Settings → API Keys**: copy the project URL and the **publishable** key (`sb_publishable_…`, or the legacy `anon` key). Put them in [`js/config.js`](js/config.js). Both are meant to be public; the policies from step 2 are what keep each person to their own data. Never use the `secret` / `service_role` key: the app refuses to run with one.
 4. **Authentication → URL Configuration**: set **Site URL** to `https://zannahpierce-pico.github.io/happy-body/` so links in emails open the app.
-5. Create the two accounts: either open the app and use **Create account** in Settings, or in **Authentication → Users → Add user** with **Auto Confirm User**. Then, to stop anyone else creating an account in your project, turn off **Authentication → Sign In / Providers → Allow new users to sign up**.
-6. Bump `VERSION` in `sw.js`, commit and push. Installed copies pick it up through the Update banner.
+5. In **Authentication → Users**, create the two accounts and disable public registration under **Sign In / Providers**.
+6. Run [library.sql](supabase/library.sql) once. Use the commented example separately in the SQL editor with the two verified Auth user IDs. Give only the publisher the true flag. Keep identifiers out of Git.
+7. Check the Pages target in `scripts/deploy.mjs` and run the deployment above.
 
 The free plan's built-in email sender is rate limited (a few emails an hour), which is fine for two people. If confirmation emails are a nuisance, create the users in the dashboard with Auto Confirm (step 5).
 
@@ -79,10 +90,10 @@ The free plan's built-in email sender is rate limited (a few emails an hour), wh
 ### How sync works
 
 - IndexedDB stays the source of truth. Every change is stamped locally ([`js/merge.js`](js/merge.js)) as one small record: each settings value, each log entry, weigh-in, check-in, photo, history entry, the six standards and today's session.
-- [`js/sync.js`](js/sync.js) syncs a couple of seconds after a change, when the app comes back online or to the foreground, every five minutes while open, and on **Sync now**. Each cycle pulls rows changed since the last sync, merges them, then pushes what changed here. Photos go to the `hb-photos` bucket under the person's own folder.
+- [`js/sync.js`](js/sync.js) syncs a couple of seconds after a change, when the app comes back online or to the foreground, every five minutes while open, and on **Sync now**. Each cycle pulls rows changed since the last sync, merges them, then pushes what changed here. Progress photos use the personal folder in `hb-photos`. The separate `hb-library` bucket uses immutable file names. Each member downloads changed files, checks their hashes, then replaces the offline library in a single IndexedDB transaction.
 - Conflicts: last write wins per record, by the time of the edit on the device that made it. The server applies the same rule (a trigger in `setup.sql`), so a device that comes online late cannot overwrite a newer edit. Deletes are kept as tombstones so they reach every device. Different fields edited on two devices both survive.
 - First sign-in on a device merges what is already there into the account: log entries and progress are unioned, and a fresh device's default settings never override the account's real ones.
-- Signing out keeps the data on the device (or erases it, if you choose). Signing in to a different account on a device that holds someone else's data asks whether to erase it first. **Erase all data** erases this device only and signs out; the account keeps its copy.
+- Signing out clears the shared library and keeps personal data on the device (or erases it, if you choose). Signing in to a different account on a device that holds someone else's data asks whether to erase it first. **Erase all data** erases this device only and signs out; the account keeps its copy.
 - Settings shows the account, the last synced time, and how many changes are waiting.
 - Device clocks decide ties, so keep automatic time on (the default on phones and computers).
 
@@ -99,7 +110,7 @@ A failure appears in GitHub Actions. Notifications follow your GitHub preference
 - Primary store: IndexedDB (`happybody`): settings, the workout log, history, today's session, progress (standards, check-ins, weigh-ins, photo metadata), photos.
 - Mirror: localStorage keeps a copy of settings, log and history. On every launch both copies are compared and the stale one is repaired, so the log survives either store being cleared.
 - Every write is awaited to transaction completion and the Settings tab shows the last save time or an error.
-- The app asks the browser for persistent storage so iOS does not evict it. Still: export a backup from Settings now and then, and before reinstalling. The file includes photos.
+- The app asks the browser for persistent storage so iOS does not evict it. Still: export a backup from Settings now and then, and before reinstalling. The file includes personal progress photos.
 - Signed in, the same data also lives in your Supabase account (see Accounts and sync).
 
 ## Program rules encoded
@@ -132,6 +143,9 @@ js/app.js             boot, routing, top bar, service worker registration
 js/store.js           IndexedDB + localStorage mirror, export/import, change tracking for sync
 js/merge.js           sync records and last-write-wins merge (pure functions)
 js/sync.js            sign-in and background sync with Supabase over fetch
+js/motion/library.js  private exercise library, upload and download
+scripts/deploy.mjs    validate private files, push code and launch publication
+publish.html          signed-in publisher confirmation
 js/config.js          Supabase project URL and publishable key (empty = no accounts)
 js/program.js         weights, plans, positions, streaks (pure functions)
 js/session.js         workout controller: start/pause/done/skip/undo/relax

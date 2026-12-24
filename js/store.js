@@ -195,6 +195,9 @@ class Store {
     if (saved?.v === 1 && saved.clock && saved.dirty) {
       this.syncMeta = { ...merge.emptyMeta(), ...saved };
       delete this.syncMeta.savedAt;
+      // Retire old book imports without sending deletions to personal accounts.
+      for (const map of [this.syncMeta.dirty, this.syncMeta.clock])
+        for (const k of Object.keys(map)) if (k.startsWith('blob:') && !k.startsWith('blob:progress:')) delete map[k];
       return;
     }
     this.syncMeta = merge.baselineMeta(this, this.savedAt);
@@ -203,7 +206,7 @@ class Store {
         const tx = this.db.transaction('photos', 'readonly');
         const keys = await reqDone(tx.objectStore('photos').getAllKeys());
         const rows = await reqDone(tx.objectStore('photos').getAll());
-        keys.forEach((k, i) => { this.syncMeta.clock[merge.keyOf('blob', k)] = [rows[i]?.updatedAt || 1, 'B']; });
+        keys.forEach((k, i) => { if (k.startsWith('progress:')) this.syncMeta.clock[merge.keyOf('blob', k)] = [rows[i]?.updatedAt || 1, 'B']; });
       } catch (e) { console.warn('photo baseline failed', e); }
     }
     this.saveMeta();
@@ -379,7 +382,7 @@ class Store {
   }
   async photoKeys() {
     if (this.mode !== 'idb') return [];
-    try { return await this.idbGetAllKeys('photos'); } catch { return []; }
+    try { return (await this.idbGetAllKeys('photos')).filter(k => k.startsWith('progress:')); } catch { return []; }
   }
 
   // ── Backup ──
@@ -398,6 +401,7 @@ class Store {
   // mode: 'replace' wipes local data first; 'merge' unions log entries and photos, keeps newer settings.
   async importData(data, mode = 'merge') {
     if (!data || data.app !== 'happy-body' || !Array.isArray(data.log)) throw new Error('Not a Happy Body backup file');
+    data = {...data, photos: Object.fromEntries(Object.entries(data.photos || {}).filter(([k]) => k.startsWith('progress:')))};
     const prevLog = this.log;
     const prevPhotos = mode === 'replace' ? await this.photoKeys() : [];
     if (mode === 'replace') {

@@ -59,6 +59,10 @@ export function render(main) {
     afterDraw(main);
   };
   draw();
+  // A private pack can arrive after this screen has mounted.
+  unsubs.push(store.subscribe(what => {
+    if (what === 'videos') { stage?.dispose(); stage = null; draw(); }
+  }));
   unsubs.push(session.subscribe((what, data) => { if (what === 'state') draw(); else if (what === 'tick') tick(main, data, stage); }));
   on(main, 'click', '[data-act]', (ev, btn) => act(btn.dataset.act, btn));
   on(main, 'click', '[data-ex]', (ev, el) => { if (ev.target.closest('[data-act]')) return; openExercise(byKey[el.dataset.ex]); });

@@ -6,6 +6,8 @@ const http = require('http');
 const crypto = require('crypto');
 
 function createFakeSupabase({ anonKey = 'sb_publishable_test', expiresIn = 3600 } = {}) {
+  let manifest = null;
+  const library = new Map();
   const users = new Map();      // email -> {id, email, password}
   const access = new Map();     // token -> user id
   const refresh = new Map();    // token -> user id
@@ -94,12 +96,38 @@ function createFakeSupabase({ anonKey = 'sb_publishable_test', expiresIn = 3600 
     const uid = access.get((req.headers.authorization || '').replace(/^Bearer /, ''));
     if (!uid) return send(401, { message: 'JWT expired' });
 
+    const publisher = byId(uid).email === 'zannah@example.com';
+    const member = publisher || byId(uid).email === 'dan@example.com';
+    if (p === '/rest/v1/hb_library_members') return send(200,member ? [{publisher}] : []);
+    if (p === '/rest/v1/hb_library') {
+      if (req.method === 'PATCH') {
+        if (!publisher) return send(200,[]);
+        manifest = json().manifest;
+      }
+      return send(200,member ? [{manifest}] : []);
+    }
+    const asset = /^\/storage\/v1\/object\/(authenticated\/)?hb-library\/([a-f0-9]{64}\.(jpg|mp4))$/.exec(p);
+    if (asset) {
+      const name = asset[2];
+      if (publisher && req.method === 'POST') {
+        if (library.has(name)) return send(409,{message:'Duplicate'});
+        library.set(name,{body:raw,type:req.headers['content-type']});
+        return send(200,{Key:name});
+      }
+      if (member && asset[1] && req.method === 'GET' && library.has(name)) {
+        const file = library.get(name);
+        return send(200,file.body,{'content-type':file.type});
+      }
+      return send(403,{message:'Library access denied'});
+    }
+
     // ── PostgREST ──
     if (p === '/rest/v1/hb_records') {
       if (req.method === 'GET') {
         const gt = Number((url.searchParams.get('synced_at') || 'gt.0').slice(3));
         const limit = Number(url.searchParams.get('limit') || 1000), offset = Number(url.searchParams.get('offset') || 0);
-        const mine = [...rows.values()].filter((r) => r.user_id === uid && r.synced_at > gt)
+        const matches = (field, value) => !url.searchParams.has(field) || url.searchParams.get(field) === 'eq.' + value;
+        const mine = [...rows.values()].filter((r) => r.user_id === uid && r.synced_at > gt && matches('kind', r.kind) && matches('id', r.id))
           .sort((a, b) => a.synced_at - b.synced_at || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
         return send(200, mine.slice(offset, offset + limit).map(({ kind, id, data, deleted, updated_at, synced_at }) => ({ kind, id, data, deleted, updated_at, synced_at })));
       }
@@ -144,7 +172,7 @@ function createFakeSupabase({ anonKey = 'sb_publishable_test', expiresIn = 3600 
     server, anonKey,
     link: (email) => links.get(email),
     expireNextLink: (email) => fail.add(email),
-    listen: () => new Promise((r) => server.listen(0, () => r(`http://localhost:${server.address().port}`))),
+    listen: () => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`))),
     close: () => server.close(),
     dump: () => ({ users: [...users.values()], rows: [...rows.values()], files: [...files.keys()] }),
   };

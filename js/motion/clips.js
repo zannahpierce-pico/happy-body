@@ -1,66 +1,75 @@
-// Standing Tall has five levels, followed by the same five in profile.
-// The private HTML embeds the videos. The installable app keeps imported
-// videos on this device, outside the workout log and synced photo library.
-const packKey = 'local-standing-tall-v1';
+import { current, download, same, validate, videos } from './library.js';
+
+const cacheKey = 'hb-library-v1';
 const embedded = () => document.getElementById('studio-motion')?.content.children;
 export const bundled = () => embedded()?.length === 10;
-const development = () => ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-let installed = [], urls = [];
+let owner, pack, generation = 0;
+const urls = new Map();
 
-export function hasClips() {
-  return bundled() || installed.length === 10 || development();
-}
+export const hasClips = () => bundled() || !!pack;
+export const installedSize = () => Object.values(pack?.blobs || {}).reduce((n,b) => n+b.size, 0);
+export const bookPhoto = key => pack?.blobs[pack.manifest[key]+'.jpg'];
 
 export function clipSource(level, side=false) {
-  const index=level-1+(side?5:0);
-  if (bundled()) return embedded()[index].getAttribute('src');
-  if (installed[index]) return urls[index] ||= URL.createObjectURL(installed[index]);
-  // Local development can use the original renders without a build.
-  if (development()) return './reference/Standing-Tall-L'+level+(side?'-side':'')+'.mp4';
-  return null;
+  const i = level-1+(side?5:0);
+  if (bundled()) return embedded()[i].getAttribute('src');
+  if (!pack) return null;
+  const name = pack.manifest[videos[i]]+'.mp4';
+  if (!urls.has(name)) urls.set(name, URL.createObjectURL(pack.blobs[name]));
+  return urls.get(name);
 }
 
-export function installedSize() {
-  return installed.reduce((bytes,clip)=>bytes+clip.size,0);
+function activate(store, next) {
+  generation++;
+  for (const url of urls.values()) URL.revokeObjectURL(url);
+  urls.clear();
+  pack = next;
+  store.emit('videos');
 }
 
-function useClips(files) {
-  for (const url of urls) if (url) URL.revokeObjectURL(url);
-  urls=[];
-  installed=files;
-}
-
-export async function restoreClips(store) {
-  if (!store.db || bundled()) return;
-  const files=await store.idbKv(packKey);
-  if (files?.length===10 && files.every(file=>file instanceof Blob)) useClips(files);
-}
-
-export async function saveClips(store,file) {
-  if (!store.db) throw Error('Device storage unavailable.');
-  const clips=[];
-  if (file) {
-    if (file.size>48*1024*1024) throw Error('Choose Standing-Tall-Motion.json.');
-    const pack=JSON.parse(await file.text());
-    if (pack.format!==packKey || !Array.isArray(pack.clips) || pack.clips.length!==10)
-      throw Error('Choose Standing-Tall-Motion.json.');
-    for (const data of pack.clips) {
-      const prefix='data:video/mp4;base64,';
-      if (typeof data!=='string' || !data.startsWith(prefix)) throw Error('Missing movement video.');
-      const bytes=atob(data.slice(prefix.length));
-      if (bytes.slice(4,8)!=='ftyp') throw Error('Invalid movement video.');
-      const buffer=new Uint8Array(bytes.length);
-      for (let i=0;i<bytes.length;i++) buffer[i]=bytes.charCodeAt(i);
-      clips.push(new Blob([buffer],{type:'video/mp4'}));
-    }
-  }
-  // Commit the complete set atomically before replacing any object URL.
-  await new Promise((resolve,reject)=>{
-    const tx=store.db.transaction('kv','readwrite');
-    tx.oncomplete=resolve;
-    tx.onabort=()=>reject(tx.error);
-    if (file) tx.objectStore('kv').put(clips,packKey);
-    else tx.objectStore('kv').delete(packKey);
+function write(store, next) {
+  return new Promise((resolve,reject) => {
+    const tx = store.db.transaction('kv','readwrite');
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+    const kv = tx.objectStore('kv');
+    if (next) kv.put(next, cacheKey);
+    else kv.delete(cacheKey);
   });
-  useClips(clips);
+}
+
+export async function restoreClips(store, uid=null) {
+  if (!store.db || bundled()) return;
+  owner = uid;
+  activate(store, null);
+  if (!uid) return write(store, null);
+  const version = generation;
+  const saved = await store.idbKv(cacheKey);
+  if (version !== generation || !saved) return;
+  if (saved.uid !== uid) return write(store, null);
+  try {
+    validate(saved.manifest);
+    activate(store, saved);
+  } catch { await write(store, null); }
+}
+
+export async function syncClips(store, uid, req) {
+  if (!store.db || bundled() || !uid || uid !== owner) return;
+  const version = generation;
+  const request = (...args) => {
+    if (version !== generation) throw Error('Account changed during download.');
+    return req(...args);
+  };
+  const manifest = await current(request);
+  if (version !== generation) return;
+  if (!manifest) {
+    if (pack) { activate(store, null); await write(store, null); }
+    return;
+  }
+  if (same(manifest,pack?.manifest)) return;
+  const blobs = await download(request, manifest, pack?.blobs);
+  if (version !== generation) return;
+  const next = {uid, manifest, blobs};
+  await write(store, next);
+  if (version === generation) activate(store, next);
 }

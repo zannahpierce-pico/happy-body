@@ -3,12 +3,11 @@ import { store } from '../store.js';
 import { sync } from '../sync.js';
 import { esc, on, $, toast, sheet, confirmSheet, fmtClock, fmtDate } from '../ui.js';
 import * as audio from '../audio.js';
-import { bundled, installedSize, saveClips } from '../motion/clips.js';
+import { bundled, installedSize } from '../motion/clips.js';
 
 let audioLog = '';
 
 async function eraseDevice() {
-  if (installedSize()) await saveClips(store,null);
   await store.wipe();
   applyTheme('auto');
 }
@@ -45,7 +44,7 @@ export function render(main) {
     estTimer = setTimeout(() => fillEstimate(main), 400);
   };
   const unsub = store.subscribe((what) => {
-    if (what === 'settings' || what === 'import') draw();
+    if (what === 'settings' || what === 'import' || what === 'videos') draw();
     else if (what === 'status' || what === 'photos') refresh();
   });
   const unsubSync = sync.subscribe(paintAccount);
@@ -68,31 +67,12 @@ export function render(main) {
     audio.diagnose((line) => { audioLog += (audioLog ? '\n' : '') + line; showLog(); });
   });
   on(main, 'click', '[data-export]', exportFlow);
-  async function setVideos(file) {
-    const panel=$('[data-videos]',main);
-    if (!panel || panel.ariaBusy==='true') return;
-    panel.ariaBusy='true';
-    try {
-      await saveClips(store,file);
-      toast(file?'Standing Tall videos saved on this device':'Videos removed');
-      draw();
-    } catch (err) {
-      toast(err.name==='QuotaExceededError'?'Not enough device storage.':'Could not load videos. Choose Standing-Tall-Motion.json.',{error:true});
-    } finally { panel.ariaBusy='false'; }
-  }
-  on(main,'change','[data-video-file]',(_,input)=>{
-    const file=input.files?.[0]; input.value='';
-    if(file) setVideos(file);
-  });
-  on(main,'click','[data-remove-videos]',async()=>{
-    if(await confirmSheet({title:'Remove movement videos?',body:'Your workouts, photos and levels stay on this device.',okLabel:'Remove'})) await setVideos(null);
-  });
   // The Import button is a <label> around the file input, so the tap itself opens
   // the picker (some browsers ignore a scripted click on a hidden input).
   on(main, 'change', '[data-import-file]', (ev, input) => { const f = input.files?.[0]; input.value = ''; importFile(f); });
   on(main, 'click', '[data-wipe]', async () => {
     const account = sync.user ? ' You will also be signed out; your account keeps its copy.' : '';
-    if (await confirmSheet({ title: 'Erase everything?', body: `This removes your settings, log, history, photos and imported videos from this device. Export a backup to keep your data and save the original video file separately. This cannot be undone.${account}`, okLabel: 'Erase all data', danger: true })) {
+    if (await confirmSheet({ title: 'Erase everything?', body: `This removes your settings, log, history, photos and the offline library from this device. Export a backup to keep your personal data. This cannot be undone.${account}`, okLabel: 'Erase all data', danger: true })) {
       if (sync.user) await sync.signOut();
       await eraseDevice(); toast('Erased');
     }
@@ -125,6 +105,19 @@ function saveHint() {
   return `<span class="save-dot ${dotCls}"></span>${saved}`;
 }
 
+function libraryCard() {
+  if (bundled() || !store.db) return '';
+  const size = installedSize();
+  const message = size ? 'Book photos and Standing Tall videos are ready offline · '+(size/1e6).toFixed(1)+' MB'
+    : sync.user ? 'Book photos and videos download automatically for library members.'
+    : 'Sign in with a library account to download book photos and videos.';
+  return `<section class="card" data-library>
+    <div class="card-title"><h2>Private exercise library</h2></div>
+    <p class="small">${message}</p>
+    <p class="small muted">Your progress photos, settings and workout history stay separate. Signing out removes the offline library.</p>
+  </section>`;
+}
+
 function view() {
   const s = store.settings;
   const t = s.timer;
@@ -147,21 +140,13 @@ function view() {
       <div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-set="theme|${v}" class="${(s.theme || 'auto') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     </section>
 
-    ${!bundled()&&store.db?`<section class="card" data-videos>
-      <div class="card-title"><h2>Movement videos</h2></div>
-      <p class="small">Standing Tall · ${installedSize()?'All five levels stored offline · '+(installedSize()/1e6).toFixed(1)+' MB':'Add Standing-Tall-Motion.json for all five levels and both angles.'}</p>
-      <p class="small muted">Videos stay on this device and are excluded from sync and backups.</p>
-      <div class="btn-row">
-        <label class="btn file-btn">${installedSize()?'Replace videos':'Add videos'}<input type="file" accept=".json,application/json" data-video-file></label>
-        ${installedSize()?'<button class="btn ghost" data-remove-videos>Remove</button>':''}
-      </div>
-    </section>`:''}
+    ${libraryCard()}
 
     <div data-account>${accountCard()}</div>
 
     <section class="card">
       <div class="card-title"><h2>Backup</h2><span class="hint" data-save-hint>${saveHint()}</span></div>
-      <p class="small muted">Everything lives on this device: ${store.mode === 'idb' ? 'IndexedDB with a localStorage mirror' : 'localStorage only (IndexedDB is unavailable here)'}${sync.user ? ', with a copy in your account' : ''}. Export a file now and then, and before reinstalling. Photos are included.</p>
+      <p class="small muted">Everything lives on this device: ${store.mode === 'idb' ? 'IndexedDB with a localStorage mirror' : 'localStorage only (IndexedDB is unavailable here)'}${sync.user ? ', with a copy in your account' : ''}. Export a file now and then, and before reinstalling. Backups include progress photos and exclude the shared library.</p>
       <div class="btn-row">
         <button class="btn primary" data-export>Export backup</button>
         <label class="btn file-btn">Import<input type="file" accept=".json,application/json" data-import-file></label>
@@ -197,7 +182,7 @@ function accountCard() {
   if (!u) {
     return `<section class="card">
       <div class="card-title"><h2>Account</h2></div>
-      <p class="small muted">Sign in to keep your log, settings, progress and photos in step on your phone and computer. Each person signs in with their own email and sees only their own data. Without an account everything stays on this device and works offline as before.</p>
+      <p class="small muted">Sign in to sync your log, settings and progress photos across devices. Each person signs in with their own email and sees only their own data. Without an account everything stays on this device and works offline as before.</p>
       <button class="btn primary block" data-signin>Sign in</button>${err}
     </section>`;
   }
@@ -221,7 +206,7 @@ function signInFlow() {
     <form class="stack" data-auth novalidate>
       <input type="email" name="email" autocomplete="username" placeholder="Email" aria-label="Email" ${INPUT}>
       <input type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" ${INPUT}>
-      <div class="btn-row"><button class="btn primary" data-act="signin">Sign in</button><button type="button" class="btn" data-act="signup">Create account</button></div>
+      <div class="btn-row"><button class="btn primary" data-act="signin">Sign in</button></div>
       <button type="button" class="btn ghost block" data-act="link">Email me a sign-in link instead</button>
       <p class="small muted" data-msg style="margin:0"></p>
     </form>`);
@@ -245,11 +230,7 @@ function signInFlow() {
     const act = b.dataset.act;
     if (act === 'signin') return;
     run(async () => {
-      if (act === 'signup') {
-        need(true); msg('Creating your account…');
-        const user = await sync.signUp(val('email'), form.elements.password.value);
-        if (user) await done(user); else msg('Check your email to confirm the account, then sign in here.');
-      } else if (act === 'link') {
+      if (act === 'link') {
         need(false); msg('Sending…');
         await sync.sendLink(val('email'));
         msg('Sent. Open the link in the email on this device to sign in. On an iPhone the link opens in Safari, so in the home-screen app sign in with your password instead.');
@@ -281,7 +262,7 @@ export async function afterSignIn(user) {
 function signOutFlow() {
   const sh = sheet(`
     <div class="sheet-head"><h2>Sign out?</h2><button class="close" data-close aria-label="Close">×</button></div>
-    <p class="small">Your account keeps everything synced so far${store.syncPending ? `, but ${store.syncPending} change${store.syncPending === 1 ? ' has' : 's have'} not synced yet and will only be on this device` : ''}. You can keep a copy on this device or erase it.</p>
+    <p class="small">Your account keeps everything synced so far${store.syncPending ? `, but ${store.syncPending} change${store.syncPending === 1 ? ' has' : 's have'} not synced yet and will only be on this device` : ''}. The offline library will be cleared. You can keep or erase your personal data on this device.</p>
     <div class="btn-row"><button class="btn" data-out="keep">Sign out</button><button class="btn danger" data-out="erase">Sign out and erase</button></div>`);
   on(sh.el, 'click', '[data-out]', async (e, b) => {
     sh.close();
@@ -313,7 +294,7 @@ async function importFile(f) {
   let data;
   try { data = JSON.parse(await f.text()); } catch { toast('That file is not valid JSON', { error: true }); return; }
   if (data?.app !== 'happy-body') { toast('Not a Happy Body backup', { error: true }); return; }
-  const nPhotos = Object.keys(data.photos || {}).length;
+  const nPhotos = Object.keys(data.photos || {}).filter(k => k.startsWith('progress:')).length;
   const sh = sheet(`
     <div class="sheet-head"><div><h2>Import backup</h2><p class="muted small" style="margin:4px 0 0">${nPhotos} photos · ${(data.log || []).length} log entries · exported ${esc((data.exportedAt || '').slice(0, 10))}</p></div><button class="close" data-close aria-label="Close">×</button></div>
     <p class="small">Merge adds entries and photos that are missing here and keeps your current settings. Replace wipes this device first and restores the file exactly.</p>

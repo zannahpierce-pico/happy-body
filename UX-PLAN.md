@@ -7,7 +7,7 @@
 [Open the working app](reference/Happy-Body.html) and choose **Start workout** on Standing Tall. The copy includes the book pages and videos, runs locally, and keeps its own workout log. Keep this file private.
 
 - **Today** shows the selected level from the three-quarter angle. The timer drives playback, including pause, restart and the return to setup between reps. Review opens at the paused position. Changes to the saved level apply to the next set. Reduced motion or a playback error switches the workout to photos or diagrams.
-- In the installed app, use **Settings → Movement videos → Add videos** with the [video pack](reference/Standing-Tall-Motion.json). All ten clips stay on this device, separate from sync and workout backups.
+- Run `npm run deploy` to release the private book photos and videos. Both library members receive changed files through sync. Only the publisher can release new versions.
 
 - **Motion** opens a rendered Standing Tall study beside the matching book photograph. Select a level to see its highest position. Press **Play** for the complete movement at half speed. **Three-quarter** and **Side** pause at the same point so you can compare the elbow path and wrist tilt. Use **Feet** in the side view to distinguish the toe curl from the later heel shift.
 - **Stills** shows the original concept images. It opens first with reduced motion enabled. At level 3, the concept image shows the weights too high. Use 3a in the book for the stopping height.
@@ -141,6 +141,6 @@ Then finish Sequence 1, followed by Sequences 2 and 3, prioritizing the levels i
 
 ## Private use
 
-The README describes a public repository and Pages site. Live visibility has not been verified. Check both separately before deploying. Keep the book, render sources and media out of published assets. For a fully private app, restrict access to the site itself as well as the data. Test from a signed-out browser. If the site address changes, export and verify a backup first, then check the restored log and imported photos before retiring the old installation. Keep existing sync optional.
+The GitHub repository and Pages site are public. Account media use private Supabase storage. Keep the book, render sources and media out of published assets. For a fully private app, restrict access to the site itself as well as the data. Test from a signed-out browser. If the site address changes, export and verify a backup first, then check the restored log and imported photos before retiring the old installation. Keep existing sync optional.
 
 Technical references include [GitHub Pages visibility](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site), [Blender rigging](https://docs.blender.org/manual/en/latest/animation/introduction.html) and [video frame timing](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback).

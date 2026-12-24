@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Publish exercise library · Happy Body</title>
+<link rel="stylesheet" href="./css/app.css">
+<style>[hidden]{display:none!important} body{overflow:auto}</style>
+<main style="max-width:34rem;margin:10vh auto;padding:1rem">
+  <h1>Private exercise library</h1>
+  <p id="status" role="status">Checking your publishing access…</p>
+  <button class="btn primary" hidden id="publish">Publish to both accounts</button>
+  <p><a href="./#settings" target="_blank" rel="noopener">Open Happy Body settings</a></p>
+</main>
+<script type="module">
+import { sync } from './js/sync.js';
+import { prepare, photos, videos, publish } from './js/motion/library.js';
+
+const status = document.querySelector('#status');
+const button = document.querySelector('#publish');
+const port = location.hash.slice(1);
+const origin = 'http://127.0.0.1:'+port;
+const req = sync.req.bind(sync);
+const fail = error => { status.textContent = error.message; };
+
+async function start() {
+  if (self !== top || !opener || !/^\d{1,5}$/.test(port))
+    throw Error('Run npm run deploy from the project folder to start a release.');
+  if (!sync.user || sync.pendingAttach)
+    throw Error('Sign in to Happy Body as the publisher, then reload this page.');
+  const [membership] = await req('/rest/v1/hb_library_members?select=publisher');
+  if (!membership?.publisher) throw Error('This account cannot publish the library.');
+  status.textContent = 'Checking the files from your computer…';
+  window.onmessage = async event => {
+    if (event.origin !== origin || event.source !== opener || !event.data?.files) return;
+    window.onmessage = null;
+    try {
+      const bundle = await prepare(event.data.files);
+      status.textContent = photos.length+' book images and '+videos.length+' Standing Tall videos will be available to both library members. Your personal data stays separate.';
+      button.hidden = false;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const count = await publish(req,bundle,(n,total)=>{
+            status.textContent = 'Saving private files… '+n+' of '+total;
+          });
+          status.textContent = 'Library published. '+count+' files transferred. Open Happy Body to sync.';
+          button.hidden = true;
+          opener.postMessage('published',origin);
+        } catch (e) { fail(e); button.disabled = false; }
+      };
+    } catch (e) { fail(e); }
+  };
+  opener.postMessage('ready',origin);
+}
+start().catch(fail);
+</script>
+</html>

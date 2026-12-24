@@ -232,8 +232,8 @@ async function checkMovement(browser, file, capture=false) {
   } finally {await ctx.close();}
 }
 // Exercise the ordinary app as a non-local origin. No book or movement
-// assets are served to it. All motion must come from the file picker.
-async function checkImport(browser,root,capture=false) {
+// assets are served to it. A signed-out tab must have no library media.
+async function checkSignedOut(browser,root,capture=false) {
   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   const p=await ctx.newPage();
   p.setDefaultTimeout(10000);
@@ -258,48 +258,10 @@ async function checkImport(browser,root,capture=false) {
     await p.waitForSelector('.scene .drawing svg');
     check(!await p.locator('.scene video').count(),'unexpected video on clean install');
     await click('[data-tab=settings]');
-    await p.locator('[data-video-file]').setInputFiles(root+'/reference/Standing-Tall-Motion.json');
-    await p.waitForSelector('[data-remove-videos]');
-    const clean=await p.evaluate(async()=>{
-      const data=await hb.store.exportData();
-      await hb.store.importData(data,'replace');
-      return JSON.stringify(data).length<100000 && !Object.keys(data.photos).length;
-    });
-    check(clean,'video leaked into backup');
-    await p.reload();
-    await p.waitForSelector('[data-remove-videos]');
-    await click('[data-tab=today]');
-    await p.waitForFunction(()=>{
-      const v=document.querySelector('.scene video');
-      return v?.src.startsWith('blob:') && v.readyState>=2 && v.paused && !v.hidden;
-    });
-    await click('.learn-link');
-    await click('[data-camera=side]');
-    await p.waitForFunction(()=>{
-      const v=document.querySelector('.learn video');
-      return v?.src.startsWith('blob:') && v.dataset.clip==='8' && v.readyState>=2 && !v.seeking;
-    });
-    await click('.learn .close');
-    await p.evaluate(()=>hb.store.setSettings({timer:{voice:false,sound:false,keepAwake:false}}));
-    await click('[data-act=start]');
-    await click('[data-act=skip-ready]');
-    await p.waitForFunction(()=>document.querySelector('.scene video')?.currentTime>.05);
-    await p.evaluate(()=>{const t=hb.session.timer;t.startedAt-=4800;t.tick();});
-    await p.waitForFunction(()=>document.querySelector('.scene video')?.currentTime>2.4);
-    await click('[data-act=pause]');
-    if(capture)await p.screenshot({path:'tests/shots/installed-workout.png',scale:'css'});
-    check(await p.locator('.scene video').evaluate(v=>v.paused && !v.hidden),'imported video did not pause');
-    await p.reload();
-    await click('[data-tab=settings]');
-    await click('[data-remove-videos]');
-    await click('[data-ok]');
-    await p.waitForSelector('[data-remove-videos]',{state:'detached'});
-    await p.reload();
-    await click('[data-tab=today]');
-    await p.waitForSelector('.scene .drawing svg');
-    check(!await p.locator('.scene video').count(),'video survived removal');
+    check(!await p.locator('[data-video-file]').count(),'obsolete file picker is present');
+    check(!await p.locator('[data-act=signup]').count(),'signup control is present');
     check(!errors.length,errors.join('; '));
-    return {installed:true,reloaded:true,removed:true,errors};
+    return {signedOut:true,errors};
   } finally {await ctx.close();}
 }
 if (require.main===module) (async()=>{
@@ -307,7 +269,7 @@ if (require.main===module) (async()=>{
   const root=require('node:path').resolve(__dirname,'..');
   try {
     console.log(await checkMovement(b,root+'/reference/Happy-Body.html'));
-    console.log(await checkImport(b,root));
+    console.log(await checkSignedOut(b,root));
   }
   finally {await b.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

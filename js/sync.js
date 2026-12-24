@@ -5,6 +5,7 @@
 // (merge.js), and pushes what changed here.
 
 import { store } from './store.js';
+import { restoreClips, syncClips } from './motion/clips.js';
 import { SYNC_CONFIG } from './config.js';
 
 const AUTH = 'hb.auth';
@@ -27,7 +28,7 @@ export function isSecretKey(k) {
 
 // js/config.js, or a localStorage override (hb.syncConfig) for testing against another project.
 function config() {
-  const o = lsGet('hb.syncConfig');
+  const o = ['localhost','127.0.0.1','[::1]'].includes(location.hostname) && lsGet('hb.syncConfig');
   const c = o?.url && o?.anonKey ? o : SYNC_CONFIG;
   const url = (c.url || '').replace(/\/+$/, '');
   if (!url || !c.anonKey) return null;
@@ -69,6 +70,21 @@ class Sync {
     if (this.user && !this.pendingAttach && store.syncMeta.userId !== this.user.id) store.setSyncUser(this.user.id);
     if (!this.user && !this.expired && store.syncMeta.userId) store.setSyncUser(null);
     store.subscribe((what) => { if (what === 'dirty') this.schedule(); });
+    window.addEventListener('storage', async event => {
+      if (event.key !== AUTH && event.key !== null) return;
+      const next = lsGet(AUTH);
+      if (next?.pending) return;
+      if (next?.user?.id === this.user?.id) {
+        if (next?.user) this.session = next;
+        return;
+      }
+      // Another tab signed out or switched accounts. Never keep playing
+      // its media or send this tab's pending work under the new account.
+      this.session = null;
+      clearTimeout(this.timer);
+      if (!next?.user) await restoreClips(store);
+      location.reload();
+    });
     window.addEventListener('online', () => this.schedule(0));
     window.addEventListener('offline', () => { if (this.user) this.setState('offline'); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.schedule(0); });
@@ -95,9 +111,10 @@ class Sync {
     return j;
   }
 
-  keep(j) {
+  keep(j, pending = false) {
     if (!j?.access_token || !j.user?.id) return false;
     this.session = {
+      pending,
       access_token: j.access_token,
       refresh_token: j.refresh_token,
       expires_at: j.expires_at ? j.expires_at * 1000 : Date.now() + (j.expires_in || 3600) * 1000,
@@ -108,12 +125,9 @@ class Sync {
   }
 
   async signIn(email, password) {
-    this.keep(await this.auth('token?grant_type=password', { email, password }));
+    const session = await this.auth('token?grant_type=password', { email, password });
+    if (!this.keep(session, true)) throw Error('Sign-in failed.');
     return this.user;
-  }
-  // Returns the user, or null when the project wants the email confirmed first.
-  async signUp(email, password) {
-    return this.keep(await this.auth('signup', { email, password })) ? this.user : null;
   }
   // Emails a one-time sign-in link back to this page (Supabase falls back to the
   // project's Site URL when this address is not on its allow list).
@@ -138,15 +152,14 @@ class Sync {
     const user = await res.json().catch(() => null);
     if (!res.ok || !user?.id) throw new Error(errMsg(user, res.status));
     const expiresIn = Number(h.get('expires_in')) || 3600;
-    this.keep({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || Math.floor(Date.now() / 1000) + expiresIn, user });
-    this.session.pending = true;
-    lsSet(AUTH, this.session);
+    this.keep({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || Math.floor(Date.now() / 1000) + expiresIn, user }, true);
     return this.user;
   }
 
   // After signing in: attach this device's data to the account and sync.
-  attach() {
+  async attach() {
     if (this.session?.pending) { delete this.session.pending; lsSet(AUTH, this.session); }
+    await restoreClips(store, this.user.id);
     store.setSyncUser(this.user.id);
     this.setState('idle');
     return this.syncNow();
@@ -159,6 +172,7 @@ class Sync {
     lsSet(AUTH, null);
     clearTimeout(this.timer);
     store.setSyncUser(null);
+    await restoreClips(store);
     this.setState('idle');
     if (s && c) fetch(`${c.url}/auth/v1/logout`, { method: 'POST', headers: { apikey: c.key, authorization: `Bearer ${s.access_token}` } }).catch(() => {});
   }
@@ -170,16 +184,26 @@ class Sync {
   }
 
   async refresh() {
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = this.renew().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  async renew() {
+    const session = this.session;
     try {
-      this.keep(await this.auth('token?grant_type=refresh_token', { refresh_token: this.session.refresh_token }));
+      const updated = await this.auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+      if (session !== this.session) throw Error('Session changed.');
+      this.keep(updated, session.pending);
       return this.session.access_token;
     } catch (e) {
-      if (![400, 401, 403].includes(e.status)) throw e;
+      if (session !== this.session || ![400, 401, 403].includes(e.status)) throw e;
       // A rejected refresh is different from choosing Sign out. Preserve the
       // queue and last successful sync across reloads, but discard credentials.
       this.session = { expired: true };
       lsSet(AUTH, this.session);
       clearTimeout(this.timer);
+      await restoreClips(store);
       throw new Error('Your sign-in expired. Sign in again to keep syncing.');
     }
   }
@@ -224,6 +248,8 @@ class Sync {
       await this.push();
       if (this.user?.id !== uid) return;
       if (photoError) throw photoError;
+      await syncClips(store, uid, (path, options) => this.req(path, options));
+      if (this.user?.id !== uid) return;
       store.setSyncDone(cursor);
       this.setState('idle');
     } catch (e) {
@@ -241,7 +267,7 @@ class Sync {
       rows.push(...page);
       if (page.length < PAGE) break;
     }
-    const res = await store.applyRemote(rows.map((r) => ({ ...r, updated_at: Number(r.updated_at) })));
+    const res = await store.applyRemote(rows.filter(r => r.kind !== 'blob' || r.id.startsWith('progress:')).map((r) => ({ ...r, updated_at: Number(r.updated_at) })));
     const uid = this.user.id;
     // Download photo files a few at a time; a fresh device may need well over a hundred.
     const queue = res.fetch.filter((f) => typeof f.data?.path === 'string' && f.data.path.startsWith(`${uid}/`));

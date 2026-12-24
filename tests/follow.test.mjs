@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { followPlayer } from '../js/motion/follow.js';
-import { clipSource, installedSize, saveClips } from '../js/motion/clips.js';
 
 // Run the media event handling without needing any of the private renders.
 test('Follow pauses offscreen, catches up, and releases its player on exit or playback failure',async t=>{
@@ -9,7 +8,7 @@ test('Follow pauses offscreen, catches up, and releases its player on exit or pl
   const changes=[];
   let video;
   const studio={classList:{toggle(){}},append:v=>{video=v;}};
-  doc.getElementById=()=>null;
+  doc.getElementById=()=>({content:{children:Array.from({length:10},()=>({getAttribute:()=> 'example.mp4'}))}});
   doc.createElement=()=>({
     paused:true,readyState:4,duration:11,dataset:{},currentTime:0,playbackRate:1,
     pause(){this.paused=true;},
@@ -51,30 +50,4 @@ test('Follow pauses offscreen, catches up, and releases its player on exit or pl
   follow.dispose();
   motion.dispatchEvent(new Event('change'));
   assert.equal(changes.length,4);
-});
-
-test('a missing video or failed save leaves the previous device pack intact',async t=>{
-  globalThis.document={getElementById:()=>null};
-  t.after(()=>{delete globalThis.document;});
-  let abort=false,writes=0;
-  const store={db:{transaction(){
-    const tx={objectStore:()=>({put(){writes++;},delete(){}}),error:Error('no space')};
-    queueMicrotask(()=>abort?tx.onabort():tx.oncomplete());
-    return tx;
-  }}};
-  const clips=Array.from({length:10},(_,i)=>'data:video/mp4;base64,'+btoa('0000ftyp'+i));
-  const pack=clips=>new Blob([JSON.stringify({format:'local-standing-tall-v1',clips})]);
-  await saveClips(store,pack(clips));
-  const first=clipSource(2);
-  assert.equal(installedSize(),90);
-  assert.notEqual(first,clipSource(2,true));
-  await assert.rejects(saveClips(store,pack(clips.slice(1))));
-  await assert.rejects(saveClips(store,pack([...clips.slice(0,9),'bad'])));
-  assert.equal(writes,1);
-  abort=true;
-  await assert.rejects(saveClips(store,pack(clips)),/no space/);
-  assert.equal(clipSource(2),first);
-  abort=false;
-  await saveClips(store,null);
-  assert.equal(installedSize(),0);
 });

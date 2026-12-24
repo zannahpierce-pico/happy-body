@@ -25,8 +25,8 @@ const step = (s) => console.log('·', s);
   // Tokens expire after 65 s, so the client refreshes them a few seconds into the run.
   const fake = createFakeSupabase({ expiresIn: 65 });
   const apiUrl = await fake.listen();
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://localhost:${server.address().port}/`;
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}/`;
   const b = await chromium.launch();
   const errors = [];
 
@@ -47,7 +47,9 @@ const step = (s) => console.log('·', s);
     await d.page.click('[data-signin]');
     await d.page.fill('input[name=email]', email);
     await d.page.fill('input[name=password]', password);
-    await d.page.click(create ? '[data-act=signup]' : '[data-act=signin]');
+    if (create) await fetch(apiUrl+'/auth/v1/signup',{method:'POST',headers:{apikey:fake.anonKey},body:JSON.stringify({email,password})});
+    assert.equal(await d.page.locator('[data-act=signup]').count(),0);
+    await d.page.click('[data-act=signin]');
     await d.page.waitForSelector('[data-signout]');
     await settled(d);
   }
@@ -90,7 +92,7 @@ const step = (s) => console.log('·', s);
 
   // ── Zannah's computer ──
   step('second device signs in and receives everything');
-  const laptop = await open('laptop', { desktop: true });
+  const laptop = await open('laptop', { desktop: true, sw: true });
   const wrong = laptop.page;
   await wrong.click('[data-signin]');
   await wrong.fill('input[name=email]', 'zannah@example.com'); await wrong.fill('input[name=password]', 'wrong password');
@@ -143,6 +145,77 @@ const step = (s) => console.log('·', s);
   }, fake.dump().users.find((u) => u.email === 'zannah@example.com').id);
   assert.match(cross, /row-level security/, 'writing into another account is refused');
 
+  step('local command publishes only library files through a signed-in publisher tab');
+  const { readFiles,serve } = await import('../scripts/deploy.mjs');
+  const { prepare,photos,videos } = await import('../js/motion/library.js');
+  const real = fs.existsSync(path.join(ROOT, 'reference/Standing-Tall-L1.mp4'));
+  const files = real ? await readFiles() : Object.fromEntries([
+    ...photos.map(k=>[k,new Blob([new Uint8Array([255,216,255]),'photo'],{type:'image/jpeg'})]),
+    ...videos.map(k=>[k,new Blob(['0000ftyp'+k],{type:'video/mp4'})])
+  ]);
+  const bundle = await prepare(files);
+  const runner = await serve(bundle,base+'publish.html');
+  const launcher = await laptop.ctx.newPage();
+  launcher.on('pageerror',e=>console.error(e.message));
+  await launcher.goto(runner.url);
+  const popup = launcher.waitForEvent('popup');
+  await launcher.click('#start');
+  const pub = await popup;
+  pub.on('pageerror', e=>console.error(e));
+  await pub.click('#publish',{timeout:12000}).catch(async e=>{throw Error(await pub.innerText('body')+e.message);});
+  await launcher.waitForSelector('text=Library published',{timeout:18000}).catch(async e=>{throw Error(await pub.innerText('body')+' / '+await launcher.innerText('body')+' / '+e.message);});
+  await pub.close(); await launcher.close();
+  const info = d => d.page.evaluate(async () => {
+    const lib = await import('./js/motion/clips.js');
+    return [lib.hasClips(),lib.installedSize(),!!lib.bookPhoto('1:1:page:0')];
+  });
+  let downloads=0;
+  phone.page.on('request',r=>{if(r.method()==='GET' && r.url().includes('/hb-library/')) downloads++;});
+  const expected = [true,Object.values(bundle.blobs).reduce((n,b)=>n+b.size,0),true];
+  for (const d of [phone,laptop,dan]) {
+    await syncNow(d);
+    assert.deepEqual(await info(d),expected);
+    assert.deepEqual(await d.page.evaluate(async()=>Object.keys((await hb.store.exportData()).photos)),[]);
+  }
+  assert.deepEqual(await dan.page.evaluate(()=>hb.sync.req('/rest/v1/hb_library?id=eq.1',{method:'PATCH',json:{manifest:null}})),[]);
+  assert.equal(downloads,Object.keys(bundle.blobs).length);
+  await syncNow(phone);
+  assert.equal(downloads,Object.keys(bundle.blobs).length);
+  assert.deepEqual(fake.dump().files,[]);
+  await laptop.page.evaluate(()=>navigator.serviceWorker.ready);
+  await laptop.ctx.setOffline(true);
+  await laptop.page.reload();
+  await laptop.page.waitForSelector('[data-signout]');
+  assert.deepEqual(await info(laptop),expected);
+  if (real) {
+    // The test log has completed Standing Tall, so select it explicitly.
+    await laptop.page.goto(base+'#program');
+    await laptop.page.click('.library summary');
+    await laptop.page.locator('[data-open="1:1"]').first().click();
+    await laptop.page.waitForFunction(()=>document.querySelector('.learn video')?.readyState>=2);
+    await laptop.page.click('.learn .close');
+    assert.ok(await laptop.page.evaluate(async()=>{
+      const {photoURL}=await import('./js/photos.js');
+      const page = new Image();
+      page.src = await photoURL('1:1:page:0');
+      await page.decode();
+      return page.naturalWidth>0;
+    }));
+    await laptop.page.goto(base+'#settings');
+  }
+  await laptop.ctx.setOffline(false);
+  await syncNow(laptop);
+  if (real) {
+    await phone.page.goto(base + '#program');
+    await phone.page.click(".library summary");
+    await phone.page.locator('[data-open="1:1"]').first().click();
+    await phone.page.waitForFunction(() => {
+      const v = document.querySelector('.learn video');
+      return v?.src.startsWith('blob:') && v.readyState >= 2 && !v.hidden;
+    });
+    await phone.page.click('.learn .close');
+    await phone.page.goto(base + '#settings');
+  }
   // ── Offline on the phone ──
   step('offline edits wait, then sync when back online');
   await phone.ctx.setOffline(true);
@@ -169,6 +242,8 @@ const step = (s) => console.log('·', s);
   await laptop.page.click('[data-signout]');
   await laptop.page.click('[data-out=keep]');
   await laptop.page.waitForSelector('[data-signin]');
+  assert.deepEqual(await info(laptop),[false,0,false]);
+  assert.ok(await laptop.page.evaluate(async()=>!(await hb.store.idbKv('hb-library-v1'))));
   assert.equal((await state(laptop)).log.length, 3);
   const sendLink = async (email) => {
     await laptop.page.click('[data-signin]');
@@ -202,6 +277,7 @@ const step = (s) => console.log('·', s);
   await laptop.page.waitForSelector('[data-signout]'); await settled(laptop);
   s = await state(laptop);
   assert.deepEqual(s.log, ['d-1']); assert.equal(s.base, 12);
+  assert.deepEqual(await info(laptop), expected);
   await syncNow(phone);
   assert.equal((await state(phone)).log.includes('d-1'), false);
 
@@ -209,6 +285,7 @@ const step = (s) => console.log('·', s);
   const probe = await open('sync warnings');
   const p = probe.page;
   await signIn(probe, 'monitor@example.com', 'test password', {create:true});
+  assert.deepEqual(await info(probe),[false,0,false]);
   await p.goto(base + '#today');
   assert.ok(await p.isHidden('#sync-notice'));
   const before = await p.evaluate(() => {

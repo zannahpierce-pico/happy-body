@@ -10,3 +10,10 @@ reference/
 
 # Voice samples from picking the recording voice; only audio/say ships
 audio/samples/
+
+# Local deployment sources, personal backups and browser test output
+*.mp4
+happy-body-book-photos.json
+happy-body-backup*.json
+Standing-Tall-Motion.json
+.playwright-mcp/
