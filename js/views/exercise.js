@@ -7,9 +7,9 @@ import { pageKey, photoURL } from '../photos.js';
 import { sheet, esc, on, $, $$, toast } from '../ui.js';
 import { TempoTimer } from '../timer.js';
 import { routes, peak, markers, sample, isTall, cue, labels } from '../motion/standing.js';
-import { player } from '../motion/render.js';
+import { sync } from '../sync.js';
 import { hasClips, clipSource } from '../motion/clips.js';
-import { diagram, picture, sceneHTML, source, frameAt, hasStudio, showStill } from './learn.js';
+import { picture, sceneHTML, source, frameAt, hasStudio, showStill } from './learn.js';
 
 // These are visual comparisons with figure 8.1, not instructions to imitate
 // the generated studies. A photo cannot establish the intervening motion.
@@ -46,19 +46,20 @@ export function openExercise(e) {
   if(session.following || session.clock==='running')session.pauseClock();
   const paused=session.following;
   const s=session.settingsFor(e);
-  const diagramFor=diagram(e);
   const timer=new TempoTimer({phases:e.phases});
   let level=s.levels[k]||5;
   const initial=current?frameAt(e,level,session.mode==='paused'?session.tstate:null):null;
   let step=initial?.step || (tall?peak(level):'1');
   let angle=31,focus='body',page=false,time=0,playing=false,speed=.5,raf,last,model;
   const studio=hasStudio(e);
-  const stillMode=studio?'studio':'diagram';
-  const film=tall&&hasClips()?document.createElement('video'):null;
+  const stillMode=studio?'studio':'book';
+  const film=tall?document.createElement('video'):null;
   let side=false;
-  const modes=[[stillMode,studio?(film?'Stills':'Studio poses'):'Diagram'],['motion','3D draft']];
-  if(film)modes.unshift(['film','Motion']);
-  let view=film&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'film':stillMode, fromStart=!current, loop=false;
+  // Only the self-contained studio build includes the experimental viewer.
+  const modes=[['studio','Stills'],['motion','3D draft']];
+  if(hasClips())modes.unshift(['film','Motion']);
+  const preferFilm=()=>film&&hasClips()&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let view=preferFilm()?'film':stillMode, fromStart=!current, loop=false;
   const path=()=>tall?routes[level]:e.steps.map((_,i)=>String(i+1));
   const partial=()=>tall&&level<5;
   const max=()=>partial()?1:repSeconds(e);
@@ -75,12 +76,13 @@ export function openExercise(e) {
     <div class="study">
       <div class="visual">
         <div class="tools">
-          ${tall?`<div class="choices" aria-label="Demonstration" role="group">${buttons(modes,'view')}</div>`:''}
+          ${studio?`<div class="choices" aria-label="Demonstration" role="group">${buttons(modes,'view')}</div>`:''}
           <button class="book-toggle" data-book aria-pressed="false" hidden>Book page</button>
         </div>
+        <p class="small muted" data-no-media hidden></p>
         <div class="pair" data-focus="body">
-          <div class="pane"><div class="frame-label"><b data-model-label></b><span data-model-step></span></div>
-            ${sceneHTML(e,true)}
+          <div class="pane demonstration"><div class="frame-label"><b data-model-label></b><span data-model-step></span></div>
+            ${studio?sceneHTML(e,true):'<div class="studio"></div>'}
           </div>
           <div class="pane reference" hidden>
             <div class="frame-label"><span data-source>Book</span><span data-book-step></span></div>
@@ -91,8 +93,8 @@ export function openExercise(e) {
         </div>
         ${film?`<div class="choices film-angles" aria-label="Rendered camera angle" role="group">${buttons([['main','Three-quarter'],['side','Side']],'camera')}</div>`:''}
         ${tall?'<p class="comparison-note" data-comparison></p>':''}
-        ${tall?`<div class="choices focus" aria-label="Compare the same area" role="group">${buttons([['body','Full body'],['upper','Upper body'],['feet','Feet']],'focus')}</div>
-          <div class="choices angles" aria-label="Camera angle" role="group" hidden>${buttons([[0,'Front'],[31,'Angle'],[84,'Side']],'angle')}</div>`:''}
+        ${tall?`<div class="choices focus" aria-label="Compare the same area" role="group">${buttons([['body','Full body'],['upper','Upper body'],['feet','Feet']],'focus')}</div>`:''}
+        ${studio?`<div class="choices angles" aria-label="Camera angle" role="group" hidden>${buttons([[0,'Front'],[31,'Angle'],[84,'Side']],'angle')}</div>`:''}
         <div class="scrub">
           <button data-play>Play</button>
           <input data-scrub type="range" min="0" step="any" aria-label="Preview position">
@@ -118,7 +120,7 @@ export function openExercise(e) {
           <p>${esc(e.why)}</p></details>
       </div>
     </div>`,{onClose:()=>{
-      stop();model?.dispose();resize.disconnect();
+      stop();unsubscribe();model?.dispose();resize.disconnect();
       if(film){
         film.onerror=film.onloadedmetadata=null;
         film.removeAttribute('src');
@@ -135,6 +137,17 @@ export function openExercise(e) {
   const slider=get('[data-scrub]');
   const canvas=get('canvas');
   const stage=get('.studio');
+  if(film&&!studio)get('.tools').prepend(get('.film-angles'));
+  function showReference(loaded){
+    get('.reference').hidden=!loaded&&!page;
+    const hint=get('[data-no-media]');
+    const missing=view==='book'&&!loaded&&!page;
+    hint.hidden=!missing;
+    if(missing)hint.textContent=sync.user
+      ?'Book photos are unavailable. Check library sync in Settings.'
+      :'Sign in from Settings to see the private exercise library.';
+    for(const selector of ['.scrub','.play-status'])get(selector).hidden=missing;
+  }
   // Media time drives both the scrubber and the matching reference. Never
   // advance the book while the browser is buffering or seeking a frame.
   function positionFilm(){
@@ -144,7 +157,7 @@ export function openExercise(e) {
   }
   function unavailable(){
     if(!root.isConnected)return;
-    get('[data-view=film]').disabled=true;
+    if(studio)get('[data-view=film]').disabled=true;
     if(view!=='film')return;
     stop();view=stillMode;refresh();paint();
     toast('Video unavailable. You can still review each pose.');
@@ -172,27 +185,30 @@ export function openExercise(e) {
   function refresh(){
     get('[data-steps]').innerHTML=buttons(path().map(n=>[n,n]),'pose');
     choose(root,'level',level);
+    if(view==='book')pair.dataset.focus=focus='body';
     choose(root,'focus',focus);
     choose(root,'angle',angle);
     choose(root,'view',view);
-    get('[data-model-label]').textContent=({film:'3D render',studio:'Studio',motion:'3D draft',diagram:'Diagram'})[view];
-    if(tall){
+    get('.demonstration').hidden=view==='book';
+    get('[data-model-label]').textContent=({film:'Motion',studio:'Studio',motion:'3D draft'})[view]||'';
+    if(studio){
       get('.angles').hidden=view!=='motion';
-      get('.focus').hidden=view==='diagram';
       canvas.hidden=view!=='motion';
+      get('.drawing').hidden=true;
+    }
+    if(tall){
+      get('.focus').hidden=view==='book';
+      get('[data-comparison]').hidden=view==='book';
       stage.classList.toggle('motion',view==='motion');
       stage.classList.toggle('film',view==='film');
-      get('.drawing').hidden=view==='studio'||view==='film';
-      if(film){
-        film.hidden=view!=='film';
-        get('.film-angles').hidden=view!=='film';
-        choose(root,'camera',side?'side':'main');
-        const clip=level+(side?5:0);
-        if(view==='film'&&film.dataset.clip!==String(clip)){
-          film.dataset.clip=String(clip);
-          film.src=clipSource(level,side);
-          film.load();
-        }
+      film.hidden=view!=='film';
+      get('.film-angles').hidden=view!=='film';
+      choose(root,'camera',side?'side':'main');
+      const clip=level+(side?5:0);
+      if(view==='film'&&film.dataset.clip!==String(clip)){
+        film.dataset.clip=String(clip);
+        film.src=clipSource(level,side);
+        film.load();
       }
     }
     get('[data-variation]').textContent=partial()?'Untimed study':tall?'Full movement':'Level '+level;
@@ -218,11 +234,9 @@ export function openExercise(e) {
     showStill(stage,view==='studio'?step:null);
     get('[data-model-step]').textContent='Step '+step;
     get('[data-book-step]').textContent='Step '+step;
-    if(view==='diagram'||view==='motion')get('.drawing').innerHTML=diagramFor(key);
-    picture(crop,key,diagramFor,loaded=>{
-      get('.reference').hidden=!loaded&&!page;
-      get('[data-source]').textContent=page?'Page':loaded?'Book':'Diagram';
-    });
+    // A failed video can switch to the same pose without reloading its image.
+    if(crop.dataset.key===key)showReference(!!$('img',crop));
+    picture(crop,key,()=>'',showReference);
     if(page&&book.classList.contains('zoom'))centerBook();
     const isVariant=!tall&&key.includes(':level:');
     get('[data-title]').textContent=tall?labels[step]:'Step '+step+' of '+path().length;
@@ -274,7 +288,7 @@ export function openExercise(e) {
     toggle.setAttribute('aria-pressed',String(open));
     toggle.textContent=open?'Match step':'Book page';
     book.hidden=!open;crop.hidden=open;
-    get('.reference').hidden=!open&&!$('img',crop);
+    showReference(!!$('img',crop));
     get('[data-source]').textContent=open?'Page':'Book';
     book.classList.remove('zoom');book.setAttribute('aria-pressed','false');
     book.scrollTo(0,0);
@@ -292,13 +306,31 @@ export function openExercise(e) {
   }
   const resize=new ResizeObserver(()=>{if(tall&&page&&book.classList.contains('zoom'))centerBook();});
   resize.observe(book);
-  photoURL(pageKey(k)).then(url=>{
-    if(url&&root.isConnected){
-      const img=$('img',book);
-      img.onload=()=>{toggle.hidden=false;};
-      img.src=url;
+  async function loadPage(){
+    const url=await photoURL(pageKey(k));
+    if(!url||!root.isConnected)return;
+    const img=$('img',book);
+    img.onload=()=>{toggle.hidden=false;};
+    img.src=url;
+  }
+  loadPage().catch(()=>{});
+  const unsubscribe=store.subscribe(what=>{
+    if(what!=='videos'||studio)return;
+    stop();
+    setPage(false);
+    toggle.hidden=true;
+    $('img',book).removeAttribute('src');
+    crop.removeAttribute('data-key');
+    previous='';
+    if(film){
+      delete film.dataset.clip;
+      film.removeAttribute('src');
+      film.load();
     }
-  }).catch(()=>{});
+    view=preferFilm()?'film':stillMode;
+    refresh();paint();
+    loadPage().catch(()=>{});
+  });
   toggle.onclick=()=>setPage(!page);
   let drag=null,moved=false;
   book.onpointerdown=ev=>{
@@ -334,10 +366,12 @@ export function openExercise(e) {
   });
   function selectPose(n){stop();fromStart=false;seek(times()[n]??0,n);revealPair();}
   on(root,'click','[data-pose]',(_,b)=>selectPose(b.dataset.pose));
-  on(root,'click','[data-view]',(_,b)=>{
+  if(studio)on(root,'click','[data-view]',async (_,b)=>{
     if(view===b.dataset.view)return;
     stop();view=b.dataset.view;
     if(view==='motion'&&!model){
+      const {player}=await import('../motion/render.js');
+      if(!root.isConnected||view!=='motion')return;
       model=player(canvas,()=>{
         if(!root.isConnected)return;
         view=stillMode;stop();refresh();paint();
@@ -345,7 +379,6 @@ export function openExercise(e) {
         toast('3D preview unavailable. You can still review each pose.');
       });
     }
-    if(view==='diagram'){focus='body';pair.dataset.focus=focus;}
     refresh();paint();
   });
   on(root,'click','[data-focus]',(_,b)=>{

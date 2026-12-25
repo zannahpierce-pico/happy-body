@@ -98,7 +98,7 @@ summary{cursor:pointer}
 .choices{display:flex;background:var(--line-2);border-radius:10px;padding:3px;gap:3px}
 .choices button,.scrub button{min-width:0;min-height:44px;flex:1;border-radius:8px;border:0;font-size:14px;font-weight:650;background:none;color:var(--muted);cursor:pointer;padding:4px}
 .choices [aria-pressed=true]{color:var(--accent);background:var(--bg);box-shadow:0 1px 4px #0001}
-.focus,.angles,.film-angles{margin-top:9px}
+.focus,.angles,.visual>.film-angles{margin-top:9px}
 .visual:has(.film) .comparison-note{min-height:1.3em}
 .scrub{margin-top:9px;gap:12px}
 .scrub button{flex:0 0 64px;background:var(--line-2);color:var(--text)}

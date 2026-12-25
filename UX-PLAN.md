@@ -11,7 +11,7 @@
 
 - **Motion** opens a rendered Standing Tall study beside the matching book photograph. Select a level to see its highest position. Press **Play** for the complete movement at half speed. **Three-quarter** and **Side** pause at the same point so you can compare the elbow path and wrist tilt. Use **Feet** in the side view to distinguish the toe curl from the later heel shift.
 - **Stills** shows the original concept images. It opens first with reduced motion enabled. At level 3, the concept image shows the weights too high. Use 3a in the book for the stopping height.
-- **3D draft** retains the first interactive model for checking angles in Learn.
+- The private local build keeps **3D draft** for checking angles. The live preview shows the video and book photo together when a clip is available, or the photo on its own.
 - **Book page** changes only the right panel and pauses the preview. Tap the page to zoom. On Standing Tall the zoom centers on the selected step. Use **Match step** to return.
 - The level 5 rep follows the seven phases. The shorter variations use an illustrative path in Learn. In the workout, the existing 11-second slot allows two seconds for the inhale, seven for a single lift and return, and two for the exhale. That allocation is an app choice. The book gives no separate tempo for those levels.
 
