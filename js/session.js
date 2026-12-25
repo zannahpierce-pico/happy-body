@@ -6,7 +6,6 @@ import { byKey, key as keyOf } from './data/exercises.js';
 import { positionFor, today, repsFor, weightFor, loadFor, loadSpeech, repSide, programWeek } from './program.js';
 import { TempoTimer, countdown } from './timer.js';
 import * as audio from './audio.js';
-import { workoutPhases } from './motion/standing.js';
 import { keepAwake } from './wakelock.js';
 
 class Session {
@@ -155,8 +154,7 @@ class Session {
     // What to pick up, said after "Next, …". A load with no recording is
     // synthesized a moment after the tap, which Safari only allows once primed.
     const load = ready > 0 ? loadSpeech(e, this.settings) : [];
-    const phases = workoutPhases(e, active.settings.levels[key] || 5);
-    audio.unlock({ prime: this.settings.timer.voice && (!ready || !load.every(audio.hasClip) || phases.some(([label])=>!audio.hasClip(label))) });
+    audio.unlock({ prime: this.settings.timer.voice && (!ready || !load.every(audio.hasClip) || e.phases.some(([label])=>!audio.hasClip(label))) });
     if (ready > 0) {
       audio.say(`Next, ${e.name}`);
       audio.sayAll(load);
@@ -192,7 +190,7 @@ class Session {
     this.mode = 'running';
     audio.cue('start');
     this.timer = new TempoTimer({
-      phases: workoutPhases(e, snapshot.levels[keyOf(e)] || 5), reps,
+      phases: e.phases, reps,
       onUpdate: (s) => { this.tstate = s; this.emit('tick', s); },
       onPhase: (s) => {
         audio.cue(s.kind);

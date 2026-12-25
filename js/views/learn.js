@@ -22,7 +22,10 @@ export function guide(e,level,t) {
   if(isTall(e)){
     if(level===5)return fullCues[t.phaseIdx];
     const height=['','to shoulder height','to eye level','above eye level with bent elbows','straight overhead'];
-    return [fullCues[0],`Lift ${height[level]}, then lower at your pace.`,fullCues[6]][t.phaseIdx];
+    if(t.phaseIdx===1)return `Lift ${height[level]}.`;
+    if(t.phaseIdx>=2&&t.phaseIdx<=4)return e.levels[level-1];
+    if(t.phaseIdx===5)return 'Lower without swinging the elbows back.';
+    return fullCues[t.phaseIdx];
   }
   const i=stepAt(e,t);
   return level<5 && e.levelSteps.includes(i)?e.levels[level-1]:e.steps[i];

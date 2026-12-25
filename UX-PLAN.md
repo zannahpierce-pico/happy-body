@@ -13,7 +13,7 @@
 - **Stills** shows the original concept images. It opens first with reduced motion enabled. At level 3, the concept image shows the weights too high. Use 3a in the book for the stopping height.
 - The private local build keeps **3D draft** for checking angles. The live preview shows the video and book photo together when a clip is available, or the photo on its own.
 - **Book page** changes only the right panel and pauses the preview. Tap the page to zoom. On Standing Tall the zoom centers on the selected step. Use **Match step** to return.
-- The level 5 rep follows the seven phases. The shorter variations use an illustrative path in Learn. In the workout, the existing 11-second slot allows two seconds for the inhale, seven for a single lift and return, and two for the exhale. That allocation is an app choice. The book gives no separate tempo for those levels.
+- All five levels follow the original seven recorded workout cues over 11 seconds. The shorter clips stay on their highest frame from Pause through Hold, then resume on Lower. Learn still provides an untimed preview for those levels.
 
 The [side-by-side review](reference/Standing-Tall-Review.mp4) shows one complete Level 5 movement. The [full-body comparison](reference/Standing-Tall-Detail.png) shows the starting stance and two angles of the reach at five seconds. The three panels use the same scale. Both exports use the files embedded in **Motion**.
 
@@ -87,7 +87,7 @@ Checked against the supplied Chapter 8 instructions for Sequence 1, Exercise 1 a
 
 **Corrections to carry into the app.** For 1:1 level 1, use the existing step 2 image (`1:1:step:1`) in place of the duplicated overhead level image. Correct the fallback drawing and remove the extra pause from the level 1 wording. Apply this in both Today and the detail sheet without overwriting a personal photo or changing the backup. For levels 2 and 3, bind the actual 3b and 3a poses, in that order. Only level 5 includes step 4.
 
-**Timing boundary.** The page gives one timing breakdown and separate lists of steps for each level. It does not explain how to allocate time when step 4 is omitted. Keep levels 1–4 available as untimed pose sequences in the study. Do not infer a shorter rep, add a hold or repeat the level 5 balance cue for those levels. Resolve the timing policy before offering a timed adaptation. Preserve the separate program-wide rep setting.
+**Timing boundary.** The book gives a single timing breakdown and separate steps for each level. The app retains its original timer across levels. Only the full lift shows the extra reach and balance.
 
 ### Checks for the remaining movements
 

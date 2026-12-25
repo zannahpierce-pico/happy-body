@@ -10,19 +10,11 @@ export const labels = {
 export const isTall = e => e?.images.kind === 'standingTall';
 export const poseKey = step => '1:1:' + ({'3a':'level:2', '3b':'level:1'}[step] || 'step:' + (Number(step) - 1));
 
-// Preserve the existing rep window for shorter versions. Never give the
-// pause/stretch/hold instructions when the level omits step 4.
-export function workoutPhases(e, level) {
-  if (!isTall(e) || level === 5) return e.phases;
-  const middle = e.phases.slice(1,-1).reduce((sum,p) => sum+p[1],0);
-  return [e.phases[0], ['Lift and return', middle, 'move'], e.phases.at(-1)];
-}
-
-// Levels 1–4 are filmed as one continuous lift and return. The movement
-// occupies 15%–88% of the clip. Fit that interval to the middle phase of
-// the existing 11-second rep, keeping its inhale and exhale in place.
+// The exercise timer owns every cue. In the shorter clips the top pose
+// is a single frame. Keep it onscreen from Pause through Hold and resume
+// at Lower, without adding the level 5 heel shift to the other levels.
 const liftStart=.15, liftEnd=.88;
-const partialBounds=[0,liftStart,liftEnd,1];
+const partialBounds=[0,liftStart,.5,.5,.5,.5,liftEnd,1];
 export function workoutPosition(level,t) {
   const bounds=level===5 ? null : partialBounds;
   const i=t?.phaseIdx??0;

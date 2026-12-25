@@ -15,7 +15,7 @@ A daily runner for the exercise program in *The Happy Body* (Aniela and Jerzy Gr
 
 ## Standing Tall videos
 
-With the videos installed, **Today → Start workout** plays the selected level from a fixed three-quarter angle. The workout timer controls each rep. Levels 1–4 fit the shorter lift and return into the existing 11 seconds. Level 5 adds the reach and hold. Tap **Review** to pause at the current frame and switch angles or study an individual step. Close the review and tap **Resume** to continue.
+With the videos installed, **Today → Start workout** plays the selected level from a fixed three-quarter angle. The workout timer controls each rep. All five levels use the original seven recorded cues over 11 seconds. Levels 1–4 show the top frame from Pause until Lower. Level 5 shows the full reach and heel shift. Tap **Review** to pause at the current frame and switch angles or study an individual step. Close the review and tap **Resume** to continue.
 
 ## Deploy the private library
 

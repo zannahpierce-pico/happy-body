@@ -32,12 +32,12 @@ export function followPlayer(studio, onDisplay) {
   function align() {
     const v=video;
     if (!v || !target) return;
-    const active=target.play && !document.hidden;
+    const active=target.play && target.speed>0 && !document.hidden;
     if (!active && !v.paused) v.pause();
     if (v.readyState>=1 && Number.isFinite(v.duration)) {
       const at=Math.min(target.fraction*v.duration,Math.max(0,v.duration-1/60));
       const rate=target.speed*v.duration;
-      if (Math.abs(v.playbackRate-rate)>.001) v.playbackRate=rate;
+      if (rate>0 && Math.abs(v.playbackRate-rate)>.001) v.playbackRate=rate;
       // Let the decoder run normally between seeks. Also catch a rewind
       // on a paused rep, background jumps and late starts after buffering.
       if (Math.abs(v.currentTime-at)>(active ? .075 : .017) && (!v.seeking || !active)) v.currentTime=at;

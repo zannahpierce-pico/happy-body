@@ -115,6 +115,42 @@ const server = http.createServer((req, res) => {
   await dp.goto(base + '#program'); await dp.waitForSelector('.wl');
   await dp.screenshot({ path: `${OUT}/11-dark-program.png`, fullPage: true });
 
+  // A real level 4 rep should use the original MP3s without a synthetic cue.
+  const audioPage = await b.newPage();
+  await audioPage.goto(base);
+  await audioPage.waitForSelector('[data-act=start]');
+  await audioPage.evaluate(async () => {
+    await hb.store.setSettings({levels:{'1:1':4},timer:{getReady:0,voice:true,sound:false,keepAwake:false}});
+    window.played = [];
+    window.spoken = [];
+    speechSynthesis.speak = u => window.spoken.push(u.text);
+    const files = new WeakMap();
+    const read = Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer = async function(){
+      const bytes = await read.call(this);
+      files.set(bytes,this.url.split('/').at(-1));
+      return bytes;
+    };
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function(bytes){
+      const buffer = await decode.call(this,bytes);
+      files.set(buffer,files.get(bytes));
+      return buffer;
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(...args){
+      if(files.has(this.buffer)) window.played.push(files.get(this.buffer));
+      return start.apply(this,args);
+    };
+  });
+  await audioPage.click('[data-act=start]');
+  await audioPage.waitForFunction(()=>hb.session.tstate?.elapsedMs>=9400,null,{timeout:15000});
+  const cues = await audioPage.evaluate(()=>({played,spoken:spoken.filter(s=>s!=='ok')}));
+  console.log('Level 4 audio:',cues);
+  assert.deepEqual(cues.played,['inhale','lift','pause','stretch','hold','lower','exhale'].map(c=>c+'.mp3'));
+  assert.deepEqual(cues.spoken,[]);
+  await audioPage.close();
+
   // service worker registered?
   const swState = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? (r.active ? 'active' : 'registered') : 'none'; });
   console.log('service worker:', swState);

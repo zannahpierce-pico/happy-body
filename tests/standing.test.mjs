@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { byKey } from '../js/data/exercises.js';
 import { repsLabel, repSide } from '../js/program.js';
 import { TempoTimer } from '../js/timer.js';
-import { routes, markers, sample, skeleton, poseKey, peak, workoutPhases, workoutPosition } from '../js/motion/standing.js';
+import { routes, markers, sample, skeleton, poseKey, peak, workoutPosition } from '../js/motion/standing.js';
+import { existsSync } from 'node:fs';
+import { CLIPS } from '../js/data/clips.js';
 import { renderer } from '../js/motion/render.js';
 
 const tall=byKey['1:1'];
@@ -12,10 +14,10 @@ const length=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 
 test('Follow aligns the clip with every phase, restarts each rep and ends at rest',()=>{
   for(let level=1;level<=5;level++){
-    const phases=workoutPhases(tall,level);
+    const phases=tall.phases;
     const timer=new TempoTimer({phases,reps:6});
     const frame=ms=>workoutPosition(level,timer.compute(ms));
-    const boundaries=level===5?[0,2,3,4,5,7,9,11].map(s=>s/11):[0,.15,.88,1];
+    const boundaries=level===5?[0,2,3,4,5,7,9,11].map(s=>s/11):[0,.15,.5,.5,.5,.5,.88,1];
     close(workoutPosition(level,null).fraction,0);
     for(let rep=0;rep<6;rep++){
       let ms=11000*rep;
@@ -26,7 +28,7 @@ test('Follow aligns the clip with every phase, restarts each rep and ends at res
         close(frame(ms+duration*500).fraction,(boundaries[i]+boundaries[i+1])/2);
         ms+=duration*1000;
       }
-      const highest=level===5?5500:2000+7000*.35/.73;
+      const highest=5500;
       const pose=sample(level,frame(rep*11000+highest).time);
       close(pose.arm,level===1?.5:1);
       close(pose.stretch,level===5?1:0);
@@ -51,22 +53,24 @@ test('each level stops at the corresponding book landmark',()=>{
   for(let i=1;i<5;i++)assert.ok(peaks[i].hand[1]>peaks[i-1].hand[1]);
 });
 
-test('only the full lift cues a pause, stretch or hold',()=>{
-  for(let lv=1;lv<=5;lv++){
-    const phases=workoutPhases(tall,lv);
-    if(lv===5)assert.equal(phases,tall.phases);
-    else assert.deepEqual(phases.map(p=>p[2]),['in','move','out']);
-    for(const reps of [3,6]){
-      const timer=new TempoTimer({phases,reps});
-      assert.equal(timer.totalMs,reps*11000);
-      for(let i=0;i<reps;i++){
-        const state=timer.compute(i*11000);
-        assert.equal(state.rep,i+1);assert.equal(state.label,'Inhale');
-      }
-      assert.equal(timer.compute(timer.totalMs).done,true);
+test('the original seven recorded cues run at their original times on every rep',()=>{
+  const cues=['Inhale','Lift','Pause','Stretch','Hold','Lower','Exhale'];
+  for(const reps of [3,6]){
+    const timer=new TempoTimer({phases:tall.phases,reps});
+    assert.equal(timer.totalMs,reps*11000);
+    for(let i=0;i<reps;i++){
+      const times=[0,2000,3000,4000,5000,7000,9000];
+      assert.deepEqual(times.map(ms=>timer.compute(i*11000+ms).label),cues);
     }
+    assert.equal(timer.compute(timer.totalMs).done,true);
   }
-  assert.equal(workoutPhases(byKey['1:2'],2),byKey['1:2'].phases);
+});
+
+test('all timed phase labels have a recording in the offline app',()=>{
+  for(const e of Object.values(byKey))for(const [label] of e.phases){
+    const clip=CLIPS[label];
+    assert.ok(clip && existsSync(new URL('../audio/say/'+clip+'.mp3',import.meta.url)),e.name+' / '+label);
+  }
 });
 
 test('arm lengths, elbow path, symmetric grips and balanced return across all levels',()=>{

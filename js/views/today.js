@@ -4,7 +4,6 @@ import { session } from '../session.js';
 import { byKey, sequence, key as keyOf } from '../data/exercises.js';
 import { phaseById, loadLabel, loadFor, repsFor, repsLabel, repSide, kitFor, fmtW } from '../program.js';
 import { heroImage } from '../figure.js';
-import { workoutPhases } from '../motion/standing.js';
 import { mountStage, sceneHTML, guide } from './learn.js';
 import { photoKey, photoURL } from '../photos.js';
 import { esc, on, $, $$, fmtTime, confirmSheet, toast, ICONS } from '../ui.js';
@@ -166,7 +165,7 @@ function timerPanel(pos, mode) {
   const active=ready||mode==='running'||mode==='paused';
   const paused=mode==='ready-paused'||mode==='paused';
   const t=active ? session.tstate : null;
-  const phases=workoutPhases(e,level);
+  const phases=e.phases;
   const next=pos.slots[pos.index+1];
   const follow=next?byKey[next.key]:null;
   const meta=esc(loadLabel(e,s));

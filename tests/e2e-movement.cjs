@@ -26,10 +26,11 @@ async function checkMovement(browser, file, capture=false) {
     const workoutFrame=async (level,running=false)=>{
       await p.waitForFunction(([level,running])=>{
         const v=document.querySelector('.scene video'), s=hb.session.tstate;
-        if(v?.dataset.clip!==String(level)||v.hidden||v.seeking||v.readyState<2||v.paused===running||!v.muted||!v.playsInline)return false;
+        const held=level<5 && running && s.phaseIdx>=2 && s.phaseIdx<=4;
+        if(v?.dataset.clip!==String(level)||v.hidden||v.seeking||v.readyState<2||v.paused===(running&&!held)||!v.muted||!v.playsInline)return false;
         const moving=['running','paused'].includes(hb.session.mode);
         const at=!moving?0:level===5?s.repProgress*11:
-          ([0,.15,.88][s.phaseIdx]+s.phaseProgress*[.15,.73,.12][s.phaseIdx])*5.5;
+          ([0,.15,.5,.5,.5,.5,.88][s.phaseIdx]+s.phaseProgress*[.15,.35,0,0,0,.38,.12][s.phaseIdx])*5.5;
         return Math.abs(v.currentTime-at)<.1;
       },[level,running]);
     };
@@ -155,12 +156,17 @@ async function checkMovement(browser, file, capture=false) {
     await click('[data-act=resume]');
     await click('[data-act=skip-ready]');
     await workoutFrame(3,true);
+    for (const [ms,label] of [[2100,'Lift'],[3100,'Pause'],[4100,'Stretch'],[5300,'Hold'],[7200,'Lower'],[9100,'Exhale']]) {
+      await jump(ms);
+      await workoutFrame(3,true);
+      check(await p.locator('[data-phase]').innerText()===label,'wrong cue at '+ms);
+    }
     await jump(4800);
     await workoutFrame(3,true);
     await click('.learn-link');
     const paused=await snapshot();
     await workoutFrame(3);
-    await waitFilm(3,(.15+.73*(paused[1]-2000)/7000)*5.5);
+    await waitFilm(3,.5*5.5);
     check(paused[0]==='paused' && await p.locator('.crop').getAttribute('data-key')==='1:1:level:2','wrong paused step');
     await level(5);await click('[data-use]');await click('[data-view=motion]');await click('[data-replay]');
     await p.waitForTimeout(180);

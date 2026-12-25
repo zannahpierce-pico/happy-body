@@ -245,7 +245,7 @@ export function openExercise(e) {
       view==='film'?'Motion study. Use the book to check your form.':
       view==='motion'?'Approximate motion. Check the pose against the book.':'Use the book to check the pose.';
     get('[data-extra]').textContent=tall
-      ? (partial()?'The book gives the steps without a separate tempo for this level. Follow the 11-second workout timer at your own pace during the lift and return.':'Figure 8.1 · 11 seconds per rep.')
+      ? (partial()?'This preview is untimed. The workout uses the same seven cues and 11-second timer at every level.':'Figure 8.1 · 11 seconds per rep.')
       : isVariant?'Level '+level+' variation. Other steps show the full sequence.':e.levels[level-1];
   }
   function seek(t,explicit){
