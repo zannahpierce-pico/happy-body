@@ -4,7 +4,7 @@ import { session } from '../session.js';
 import { byKey, sequence, key as keyOf } from '../data/exercises.js';
 import { phaseById, loadLabel, loadFor, repsFor, repsLabel, repSide, kitFor, fmtW } from '../program.js';
 import { heroImage } from '../figure.js';
-import { mountStage, sceneHTML, guide } from './learn.js';
+import { mountStage, sceneHTML, guide, levelGoal } from './learn.js';
 import { photoKey, photoURL } from '../photos.js';
 import { esc, on, $, $$, fmtTime, confirmSheet, toast, ICONS } from '../ui.js';
 import { openExercise } from './exercise.js';
@@ -42,6 +42,8 @@ export function render(main) {
     next.innerHTML=view();
     const target=next.content.querySelector('[data-scene]');
     if(target && reuse) {
+      // Keep the live step label attached to the same player.
+      target.parentElement.querySelector('.scene-tag').replaceWith(box.parentElement.querySelector('.scene-tag'));
       patchAround(box,target);
       patchAround(box.parentElement,target.parentElement);
     } else {
@@ -50,8 +52,10 @@ export function render(main) {
       stage=target?mountStage(target,e):null;
     }
     if(stage){
-      const level=session.settingsFor(e).levels[keyOf(e)]||5;
-      stage.update(level,['running','paused'].includes(mode)?session.tstate:null,mode);
+      const settings=session.settingsFor(e);
+      const level=settings.levels[keyOf(e)]||5;
+      const hands=loadFor(e,settings)?.hands;
+      stage.update(level,['running','paused'].includes(mode)?session.tstate:null,mode,hands);
     }
     if(focused && lastMode==='idle')window.scrollTo(0,0);
     lastMode=mode;
@@ -165,10 +169,11 @@ function timerPanel(pos, mode) {
   const active=ready||mode==='running'||mode==='paused';
   const paused=mode==='ready-paused'||mode==='paused';
   const t=active ? session.tstate : null;
-  const phases=e.phases;
+  const phases=session.timer?.phases || e.phases;
   const next=pos.slots[pos.index+1];
   const follow=next?byKey[next.key]:null;
   const meta=esc(loadLabel(e,s));
+  const hands=loadFor(e,s)?.hands;
   const preview=`<button class="learn-link" data-ex="${k}">${active?'Review':'Preview movement'} ↗</button>`;
   const visual=sceneHTML(e);
   const act=(a,text,extra='')=>`<button class="btn ${extra}" data-act="${a}">${text}</button>`;
@@ -182,10 +187,9 @@ function timerPanel(pos, mode) {
       <div class="eyebrow">Exercise ${e.n} of 6 · Level ${level}</div>
       <h1 class="ex-name">${esc(e.name)}</h1>
     </div>${preview}</div>
-    <div class="ex-meta">${meta}${active?'':` · ${esc(repsLabel(e,s))}`}</div>
+    <div class="ex-meta"><span>${meta}${active?'':` · ${esc(repsLabel(e,s))}`}</span><span class="scene-tag"></span></div>
     <button class="scene" data-scene="${k}" data-ex="${k}" aria-label="Review ${esc(e.name)}">
       ${visual}
-      <span class="scene-tag"></span>
     </button>
     ${active?`<div class="live" data-phase-display>
       <div><div class="live-meta" data-rep>${ready?esc(repsLabel(e,s)):repLine(e,t,reps)}</div>
@@ -193,8 +197,9 @@ function timerPanel(pos, mode) {
       <div class="display"><span data-count>${t?.remaining??0}</span><small>s</small></div>
     </div>
     <div class="live-track" data-track>${(ready?[['Ready',1]]:phases).map(([,sec],i)=>`<i style="flex:${sec};--p:${!t||i>t.phaseIdx?0:i<t.phaseIdx?100:100*t.phaseProgress}%"></i>`).join('')}</div>
-    <div class="live-note" data-cue>${esc(guide(e,level,ready?null:t))}</div>`:
-    `<div class="brief"><b>Level ${level}</b> ${esc(e.levels[level-1])}</div>`}
+    <div class="live-note" data-cue>${esc(guide(e,level,ready?null:t,hands))}</div>`:
+    `<div class="brief"><b>Start</b> ${esc(guide(e,level,null,hands))}</div>
+     <div class="brief"><b>Level ${level} goal</b> ${esc(levelGoal(e,level,hands))}</div>`}
     <div class="actions-main">${primary}${ready?act('skip-ready','Start now','big'):''}</div>
     <div class="more">${more}</div>
     ${active && follow?`<div class="up-next" data-next ${!ready&&t?.rep===reps?'':'hidden'}>Next · <b>${esc(follow.name)}</b> · ${esc(loadLabel(follow,store.settings))}</div>`:''}
@@ -243,7 +248,7 @@ function tick(main,t,stage) {
   stage?.update(level,t,session.mode);
   write($('[data-phase]',live),t.label);
   write($('[data-rep]',live),repLine(e,t,t.reps));
-  write($('[data-cue]',main),guide(e,level,t));
+  write($('[data-cue]',main),guide(e,level,t,stage?.hands));
   const next=$('[data-next]',main);
   if(next)next.hidden=t.rep!==t.reps;
 }

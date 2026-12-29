@@ -1,6 +1,6 @@
 // Service worker: precache everything on install, serve cache-first, and tell the
 // page when a new version is waiting. Bump VERSION whenever any file changes.
-const VERSION = 'hb-v2.5.2';
+const VERSION = 'hb-v2.6.1';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,20 @@ const ASSETS = [
   './js/motion/clips.js',
   './js/motion/library.js',
   './js/motion/follow.js',
+  './js/motion/display.js',
+  './js/motion/inspect.js',
+  './js/motion/pose.js',
+  './js/motion/upright.js',
+  './js/motion/floor.js',
+  './js/motion/body.js',
+  './js/motion/studio.js',
+  './js/motion/camera.js',
+  './js/motion/light.js',
+  './js/motion/surface.js',
+  './js/motion/anatomy.js',
+  './js/motion/hands.js',
+  './js/motion/face.jpg',
+  './js/motion/kit.jpg',
   './js/views/learn.js',
   './js/app.js',
   './js/ui.js',
@@ -65,6 +79,9 @@ const ASSETS = [
   './audio/say/load-pp-1-25-1-25.mp3',
   './audio/say/load-pp-1-25-2-5.mp3',
   './audio/say/load-pp-2-5-2-5.mp3',
+  './audio/say/short-pp-1-25-1-25.mp3',
+  './audio/say/short-pp-1-25-2-5.mp3',
+  './audio/say/short-pp-2-5-2-5.mp3',
   './audio/say/how-each-hand.mp3',
   './audio/say/how-both-hands.mp3',
   './audio/say/how-one-hand.mp3',

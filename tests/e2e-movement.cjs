@@ -26,11 +26,11 @@ async function checkMovement(browser, file, capture=false) {
     const workoutFrame=async (level,running=false)=>{
       await p.waitForFunction(([level,running])=>{
         const v=document.querySelector('.scene video'), s=hb.session.tstate;
-        const held=level<5 && running && s.phaseIdx>=2 && s.phaseIdx<=4;
+        const held=level<5 && running && ['Pause','Hold'].includes(s.label);
         if(v?.dataset.clip!==String(level)||v.hidden||v.seeking||v.readyState<2||v.paused===(running&&!held)||!v.muted||!v.playsInline)return false;
         const moving=['running','paused'].includes(hb.session.mode);
         const at=!moving?0:level===5?s.repProgress*11:
-          ([0,.15,.5,.5,.5,.5,.88][s.phaseIdx]+s.phaseProgress*[.15,.35,0,0,0,.38,.12][s.phaseIdx])*5.5;
+          ([0,.15,.5,.5,.5,.88][s.phaseIdx]+s.phaseProgress*[.15,.35,0,0,.38,.12][s.phaseIdx])*5.5;
         return Math.abs(v.currentTime-at)<.1;
       },[level,running]);
     };
@@ -156,7 +156,7 @@ async function checkMovement(browser, file, capture=false) {
     await click('[data-act=resume]');
     await click('[data-act=skip-ready]');
     await workoutFrame(3,true);
-    for (const [ms,label] of [[2100,'Lift'],[3100,'Pause'],[4100,'Stretch'],[5300,'Hold'],[7200,'Lower'],[9100,'Exhale']]) {
+    for (const [ms,label] of [[2100,'Lift'],[3100,'Pause'],[4100,'Pause'],[5300,'Hold'],[7200,'Lower'],[9100,'Exhale']]) {
       await jump(ms);
       await workoutFrame(3,true);
       check(await p.locator('[data-phase]').innerText()===label,'wrong cue at '+ms);
@@ -221,6 +221,32 @@ async function checkMovement(browser, file, capture=false) {
     check(await p.locator('.library button').count()===18,'missing exercises');
     for(let i=0;i<18;i++){
       await p.locator('.library button').nth(i).click();await visible('.crop img');
+      if(i===13 || i===15){
+        await level(1);
+        const missing=i===13?['2','4']:['5'];
+        for(const pose of missing)check(await p.locator('[data-steps] [data-pose="'+pose+'"]').count()===0,'unexpected level 1 step');
+        const tempo=await p.locator('.tempo-chips').textContent();
+        check(!(i===13?/Roll|Stretch/:/Stretch|Hold/).test(tempo),'unexpected level 1 cue');
+      }
+      if(i===10 || i===16){
+        await level(2);
+        check(await p.locator('[data-steps] [data-pose]').count()===11,'missing tower preparation steps');
+        await click('button[data-pose="3"]');
+        check(await p.locator('.pair').getAttribute('data-pose')==='3','tower prep pose unreachable');
+      }
+      if(i===9){ // Rocking Trunk alternates between levels with and without the twist.
+        for(const n of [2,3,4,5]){
+          await level(n);
+          const twist=n===3||n===5;
+          await p.locator('[data-scrub]').evaluate(el=>{
+            el.value=4.1;
+            el.dispatchEvent(new Event('input'));
+          });
+          check((await p.locator('[data-position]').textContent()).startsWith(twist?'Twist':'Pause'),'incorrect preview cue');
+          check((await p.locator('.tempo-chips').textContent()).includes('Twist')===twist,'incorrect tempo');
+          check(await p.locator('[data-steps] [data-pose="3"]').count()===Number(twist),'incorrect step list');
+        }
+      }
       await click('[data-book]');await visible('.book-page img');
       await click('.learn .close');
     }

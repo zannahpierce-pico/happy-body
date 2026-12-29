@@ -122,13 +122,14 @@ const server = http.createServer((req, res) => {
   await audioPage.evaluate(async () => {
     await hb.store.setSettings({levels:{'1:1':4},timer:{getReady:0,voice:true,sound:false,keepAwake:false}});
     window.played = [];
+    window.schedule = [];
     window.spoken = [];
     speechSynthesis.speak = u => window.spoken.push(u.text);
     const files = new WeakMap();
     const read = Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer = async function(){
       const bytes = await read.call(this);
-      files.set(bytes,this.url.split('/').at(-1));
+      files.set(bytes,new URL(this.url).pathname.split('/').at(-1));
       return bytes;
     };
     const decode = AudioContext.prototype.decodeAudioData;
@@ -139,7 +140,10 @@ const server = http.createServer((req, res) => {
     };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function(...args){
-      if(files.has(this.buffer)) window.played.push(files.get(this.buffer));
+      if(files.has(this.buffer)){
+        window.played.push(files.get(this.buffer));
+        window.schedule.push({file:files.get(this.buffer),at:args[0],duration:args[2]});
+      }
       return start.apply(this,args);
     };
   });
@@ -147,8 +151,64 @@ const server = http.createServer((req, res) => {
   await audioPage.waitForFunction(()=>hb.session.tstate?.elapsedMs>=9400,null,{timeout:15000});
   const cues = await audioPage.evaluate(()=>({played,spoken:spoken.filter(s=>s!=='ok')}));
   console.log('Level 4 audio:',cues);
-  assert.deepEqual(cues.played,['inhale','lift','pause','stretch','hold','lower','exhale'].map(c=>c+'.mp3'));
+  assert.deepEqual(cues.played,['inhale','lift','pause','hold','lower','exhale'].map(c=>c+'.mp3'));
   assert.deepEqual(cues.spoken,[]);
+  // Check the actual decoded clips and the Web Audio queue, including the
+  // non-interrupting Inhale that shares the arm announcement's two seconds.
+  const clips=await audioPage.evaluate(async()=>{
+    const {say}=await import('./js/audio.js');
+    const {repSide}=await import('./js/program.js');
+    const {byKey}=await import('./js/data/exercises.js');
+    const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
+    window.schedule=[];
+    for(const rep of [1,4]){
+      say(repSide(byKey['2:4'],rep,6));
+      say('Inhale',{interrupt:false});
+      await flush();
+    }
+    for(const [label] of byKey['2:5'].phases.slice(1,4)){
+      say(label);
+      await flush();
+    }
+    return window.schedule;
+  });
+  assert.deepEqual(clips.map(c=>c.file),['left-arm','inhale','right-arm','inhale','press','squat','stand'].map(c=>c+'.mp3'));
+  for(const i of [0,2]){
+    const arm=clips[i],breath=clips[i+1];
+    assert.ok(breath.at>=arm.at+arm.duration && breath.at+breath.duration-arm.at<2);
+  }
+  for(const c of clips.slice(4))assert.ok(c.duration<=1,c.file+' exceeds its cue');
+  // Check the decoded setup announcements for every exercise and every
+  // recorded load, including the longest paired plate combinations.
+  const setups=await audioPage.evaluate(async()=>{
+    const {say,sayAll}=await import('./js/audio.js');
+    const {EXERCISES}=await import('./js/data/exercises.js');
+    const {CLIPS,SHORT_LOAD}=await import('./js/data/clips.js');
+    const result=[];
+    const loads=Object.keys(CLIPS).filter(k=>CLIPS[k].startsWith('load-'));
+    for(const e of EXERCISES){
+      const name='Next, '+e.name;
+      const hands=e.hands==='each hand'?['in each hand']:e.hands==='one dumbbell, one arm'?['in one hand']:
+        e.name==='Sitting Tower'?['at the chin','in each hand']:e.name==='Lying Long'?['in both hands','in each hand']:['in both hands'];
+      const plans=e.pct==null?[['No weight']]:hands.flatMap(h=>loads.map(k=>[k,h]));
+      for(const parts of plans){
+        window.schedule=[];
+        say(name,{short:true});
+        sayAll(parts,{short:true});
+        await new Promise(resolve=>setTimeout(resolve,0));
+        const files=[name,...parts].map(p=>(SHORT_LOAD[CLIPS[p]]??CLIPS[p])+'.mp3');
+        const {at,duration}=schedule.at(-1);
+        result.push({files,played:schedule.map(c=>c.file),seconds:at+duration-schedule[0].at});
+      }
+    }
+    return result;
+  });
+  assert.ok(setups.length>=100);
+  for(const {files,played,seconds} of setups){
+    assert.deepEqual(played,files);
+    assert.ok(seconds<4.94,files.join(' ')+' ran for '+seconds+' seconds');
+  }
+  console.log('Five-second setup checks',setups.length,'longest',Math.max(...setups.map(s=>s.seconds)));
   await audioPage.close();
 
   // service worker registered?

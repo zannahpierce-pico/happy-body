@@ -12,6 +12,7 @@ const refs = Object.fromEntries(Object.entries(book).filter(([key])=>/^[1-3]:[1-
 const audio = Object.fromEntries(fs.readdirSync('audio/say').filter(f=>f.endsWith('.mp3'))
   .map(f=>[f.slice(0,-4),inline('audio/say/'+f,'audio/mpeg')]));
 const textures = Object.fromEntries(['face','kit'].map(n=>[n,inline('js/motion/'+n+'.jpg','image/jpeg')]));
+const studio = require('./studio/materials.cjs')();
 // Two original studio contact sheets. Keep these and the book out of the
 // installable app's assets. Read-only templates never enter the photo store.
 const poses = [
@@ -34,7 +35,8 @@ const local = {
         case 'sync.js': contents=contents.replace('function config() {','function config() { return null;');break;
         case 'app.js': contents=contents.replace('  registerSW();','');break;
         case 'audio.js': contents=contents.replace('fetch(`./audio/say/${file}.mp3`)','fetch(privateAudio[file])');break;
-        case 'render.js': contents=contents.replace("new URL('./'+name+'.jpg',import.meta.url).href","privateTextures[name]");break;
+        case 'render.js':
+        case 'studio.js': contents=contents.replace("new URL('./'+name+'.jpg',import.meta.url).href","privateTextures[name]");break;
         case 'photos.js': contents=contents.replace('if (!p?.blob) return null;', 'if (!p?.blob) return privateBook[key] || null;');break;
         case 'settings.js': contents=contents.replace(/<p[^>]*>A personal runner.*?<\/p>/,'<p>Private offline copy. Your workout log and saved levels are separate from the installed app. The built-in book references stay in this file.</p>');break;
       }
@@ -53,13 +55,13 @@ const local = {
    .replace("getItem('hb.settings')","getItem('hb.private.settings')")
    .replace('</head>',()=>'<style>'+css+'</style></head>')
    .replace('<title>', '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; font-src data:; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; media-src data: blob:; connect-src blob: data:"><title>Private · ')
-   .replace('<script type="module" src="js/app.js"></script>',()=>`<template id="studio-poses">${poses}</template>${clips}<script>
+   .replace('<script type="module" src="js/app.js"></script>',()=>`<template id="studio-poses">${poses}</template>${studio}${clips}<script>
    const privateBook = ${JSON.stringify(refs)};
    const privateAudio = ${JSON.stringify(audio)};
    const privateTextures = ${JSON.stringify(textures)};
    ${js.replace(/<\/script/gi,'<\\/script')}
    </script>`);
  if(count) fs.writeFileSync('reference/Standing-Tall-Motion.json',JSON.stringify({format:'local-standing-tall-v1',clips:videos}));
- fs.writeFileSync('reference/Happy-Body.html',html);
+ fs.writeFileSync('reference/Happy-Body.html',html,{mode:0o600});
  console.log(Object.keys(refs).length,'book entries.',clips?levels.length:0,'clips.',Math.ceil(html.length/1024/1024),'MB private file.');
 })();

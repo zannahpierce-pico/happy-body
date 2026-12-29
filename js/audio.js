@@ -2,7 +2,7 @@
 // for any phrase that has no clip) and an iOS keep-awake fallback (a looping
 // silent <audio> element).
 
-import { CLIPS } from './data/clips.js';
+import { CLIPS, NAME_START, SHORT_LOAD } from './data/clips.js';
 
 let ctx = null;
 let silent = null;
@@ -132,15 +132,21 @@ export function cue(kind) {
 // One MP3 per phrase in CLIPS (audio/say/<file>.mp3), decoded once into the
 // audio context. Leading and trailing silence is measured at decode time so the
 // word lands on the beat whatever padding the recording has.
-const clips = new Map();     // text → Promise<{ buffer, start, dur } | null>
+const clips = new Map();     // file → Promise<{ buffer, start, dur, gain } | null>
 let clipSrc = null;          // the last clip scheduled
 const clipSrcs = new Set();  // every clip playing or queued
 let clipEndAt = 0;           // context time when it ends
 
-function loadClip(text) {
-  const file = CLIPS[text];
+// These recordings have breath or noise well after the word. Keep the
+// original words and their fade, measured from the trimmed onset.
+const spokenSeconds = {
+  'Left arm': .90, 'Right arm': .84, Inhale: .86, Exhale: .92,
+  Press: .72, Stretch: .91, Twist: .77, 'Roll down': .88,
+};
+
+function loadClip(text, file = CLIPS[text]) {
   if (!file || !ctx) return Promise.resolve(null);
-  if (!clips.has(text)) {
+  if (!clips.has(file)) {
     const p = fetch(`./audio/say/${file}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((ab) => ctx.decodeAudioData(ab))
@@ -152,16 +158,30 @@ function loadClip(text) {
         while (b > a && Math.abs(d[b]) < th) b--;
         const sr = buffer.sampleRate;
         const start = Math.max(0, a / sr - 0.02);
-        const dur = Math.min(buffer.duration - start, (b - a) / sr + 0.14);
+        let length=buffer.duration-start;
+        // The two-second squat recording runs slightly into Exhale.
+        // Remove 0.19 s from the silence between "squat" and "and",
+        // so the return is audible in full without speeding the voice.
+        if(text==='Squat & stand'){
+          const cut=Math.round((start+.72)*sr), gap=Math.round(.19*sr);
+          if(b>cut+gap && !d.subarray(cut,cut+gap).some(x=>Math.abs(x)>.012)){
+            for(let ch=0;ch<buffer.numberOfChannels;ch++){
+              buffer.getChannelData(ch).copyWithin(cut,cut+gap).fill(0,buffer.length-gap);
+            }
+            b-=gap;
+            length-=gap/sr;
+          }
+        }
+        const dur = Math.min(length, (b - a) / sr + 0.14, spokenSeconds[text] ?? Infinity);
         let peak = 0;
         for (let i = a; i <= b; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
         const gain = peak > 0 ? Math.min(2.5, 0.8 / peak) : 1; // even out the recordings' levels
         return { buffer, start, dur, gain };
       })
-      .catch((e) => { console.warn('voice clip failed', text, e); clips.delete(text); return null; });
-    clips.set(text, p);
+      .catch((e) => { console.warn('voice clip failed', text, e); clips.delete(file); return null; });
+    clips.set(file, p);
   }
-  return clips.get(text);
+  return clips.get(file);
 }
 
 // Fetch and decode every clip once there is a context (after the first tap).
@@ -169,7 +189,10 @@ let preloaded = false;
 function preloadClips() {
   if (preloaded || !ctx) return;
   preloaded = true;
-  for (const text of Object.keys(CLIPS)) loadClip(text);
+  for (const [text,file] of Object.entries(CLIPS)) {
+    loadClip(text);
+    if (SHORT_LOAD[file]) loadClip(text, SHORT_LOAD[file]);
+  }
 }
 
 function stopClip() {
@@ -180,8 +203,9 @@ function stopClip() {
 
 // Play a phrase's clip now, or after the one playing when `interrupt` is false.
 // Resolves false when there is no usable clip, so the caller can fall back.
-async function playClip(text, interrupt, gen = sayGen, gap = 0) {
-  const c = await loadClip(text);
+async function playClip(text, interrupt, gen, {gap = 0, short = false}) {
+  const file = CLIPS[text];
+  const c = await loadClip(text, short ? SHORT_LOAD[file] ?? file : file);
   if (gen !== sayGen) return true;   // interrupted while loading
   if (!c || !ctx || !voiceEnabled || document.hidden) return !!c && (!voiceEnabled || document.hidden);
   wake();
@@ -192,10 +216,11 @@ async function playClip(text, interrupt, gen = sayGen, gap = 0) {
   const g = ctx.createGain();
   g.gain.value = c.gain;
   src.connect(g); g.connect(ctx.destination);
-  src.start(at, c.start, c.dur);
+  const skip = short ? NAME_START[file] ?? 0 : 0;
+  src.start(at, c.start + skip, c.dur - skip);
   src.onended = () => { clipSrcs.delete(src); if (clipSrc === src) clipSrc = null; };
   clipSrc = src; clipSrcs.add(src);
-  clipEndAt = at + c.dur;
+  clipEndAt = at + c.dur - skip;
   return true;
 }
 
@@ -222,7 +247,7 @@ export function say(text, opts = {}) {
     // to load, and dropped if something interrupts before their turn.
     const gen = sayGen;
     clipQueue = (interrupt ? Promise.resolve() : clipQueue)
-      .then(() => (gen === sayGen ? playClip(text, interrupt, gen, opts.gap || 0) : true))
+      .then(() => (gen === sayGen ? playClip(text, interrupt, gen, opts) : true))
       .then((ok) => { if (!ok) speak(text, opts); });
     return;
   }
@@ -235,9 +260,9 @@ export function say(text, opts = {}) {
 // part has one; otherwise one synthesized sentence, so voices never alternate.
 // A pause before the first part sets it off from the line before; a short one
 // between parts keeps them from running together.
-export function sayAll(parts, { gap = 0.6, between = 0.15 } = {}) {
-  if (parts.every(hasClip)) parts.forEach((p, i) => say(p, { interrupt: false, gap: i ? between : gap }));
-  else say(parts.join(', '), { interrupt: false, gap });
+export function sayAll(parts, { short = false, gap = short ? .09 : .6, between = short ? .06 : .15 } = {}) {
+  if (parts.every(hasClip)) parts.forEach((p, i) => say(p, { interrupt: false, gap: i ? between : gap, short }));
+  else say(parts.join(', '), { interrupt: false, gap, rate: short ? 1.15 : 1.05 });
 }
 // Only touches the synthesizer when a phrase of ours went to it: on iOS a stray
 // cancel() can interrupt the audio session, and with it the tones and clips.
@@ -315,7 +340,7 @@ export function diagnose(onLine) {
   setTimeout(() => onLine(`Chime sent, audio ${ctx ? ctx.state : 'none'}.`), 300);
   if (ctx) {
     preloadClips();
-    Promise.all(Object.keys(CLIPS).map(loadClip)).then((all) => {
+    Promise.all(Object.keys(CLIPS).map(text => loadClip(text))).then((all) => {
       const n = all.filter(Boolean).length;
       onLine(`${n} of ${all.length} recorded phrases loaded.`);
       if (!n) return synthTest();

@@ -2,14 +2,22 @@
 import { store } from '../store.js';
 import { session } from '../session.js';
 import { EXERCISES, key as keyOf, byKey } from '../data/exercises.js';
-import { PHASES, phaseById, weightFor, loadFor, fmtW, repsFor, round05, applySoreness, increment, suggestedPhase, planMinutes } from '../program.js';
+import { PHASES, phaseById, weightFor, loadFor, loadTarget, fmtW, repsFor, round05, applySoreness, increment, suggestedPhase, planMinutes } from '../program.js';
 import { esc, on, $, $$, toast, sheet, confirmSheet, fmtLb, fmtDate } from '../ui.js';
 import { openExercise } from './exercise.js';
+import { hasModel } from '../motion/display.js';
 
 export function render(main) {
-  const draw = () => { main.innerHTML = view(); };
+  const draw = () => {
+    const open=main.querySelector('.library')?.open;
+    main.innerHTML = view();
+    if(open)main.querySelector('.library').open=true;
+  };
   draw();
-  const unsub = store.subscribe((what) => { if (what === 'settings' || what === 'import') draw(); });
+  const unsub = store.subscribe((what) => {
+    if (what === 'settings' || what === 'import') draw();
+    if (what === 'videos') main.querySelector('.library summary span').textContent=libraryLabel();
+  });
 
   on(main, 'click', '[data-phase]', async (ev, b) => {
     const id = b.dataset.phase;
@@ -62,6 +70,7 @@ export function render(main) {
   return unsub;
 }
 
+const libraryLabel=()=>hasModel()?'3D & photos':'Learn & compare';
 function view() {
   const s = store.settings;
   const week = session.week;
@@ -69,9 +78,9 @@ function view() {
   const inc = increment(s.sex);
   return `<div class="stack">
     <details class="library">
-      <summary>All 18 exercises <span>Learn & compare</span></summary>
+      <summary>All 18 exercises <span>${libraryLabel()}</span></summary>
       ${[1,2,3].map(seq=>`<h3>Sequence ${seq}</h3>${EXERCISES.filter(e=>e.seq===seq).map(e=>
-        `<button data-open="${keyOf(e)}"><span>${e.n}</span>${esc(e.name)}<small>${e.seq===1&&e.n===1?'Study · ':''}Level ${s.levels[keyOf(e)]||5} ›</small></button>`).join('')}`).join('')}
+        `<button data-open="${keyOf(e)}"><span>${e.n}</span>${esc(e.name)}<small>Level ${s.levels[keyOf(e)]||5} ›</small></button>`).join('')}`).join('')}
     </details>
     <section class="card">
       <div class="card-title"><h2>Phase</h2><span class="hint">${week ? `week ${week} of the program` : 'set a start date below'}</span></div>
@@ -100,7 +109,7 @@ function view() {
       <p class="small muted" style="margin:10px 0 0">Every other weight is a percentage of this one (Table 8.2 / 8.3), rounded to the nearest half pound. Follow the percentages even when a weight feels light.</p>
       <div class="divider"></div>
       <div class="row">
-        <span class="label">Reps on lifts<span class="small muted">6 to gain muscle, 3 to lose muscle or stay the same</span></span>
+        <span class="label">Reps on lifts<span class="small muted">6 to gain muscle, 3 to lose muscle or stay the same. Rocking Trunk always uses 3 per arm.</span></span>
         <div class="seg compact" style="width:120px"><button data-reps="6" class="${s.reps === 6 ? 'on' : ''}">6</button><button data-reps="3" class="${s.reps === 3 ? 'on' : ''}">3</button></div>
       </div>
       <div class="row">
@@ -136,7 +145,7 @@ function view() {
             return `<div class="wrow">
               <button class="name" data-open="${k}"><span class="k">${k}</span>${esc(e.name)}</button>
               <div class="w">${e.lift ? wCell(e, s) : '<span class="muted">no weight</span>'}</div>
-              <div class="meta">${e.lift ? `${e.pct}% · ${esc(e.hands)} · ${repsFor(e, s)} reps` : '6 reps'}</div>
+              <div class="meta">${e.lift ? `${e.pct}% · ${esc(e.hands)} · ${e.perArm?'3 per arm':repsFor(e, s)+' reps'}` : '6 reps'}</div>
               <div class="lv" role="radiogroup" aria-label="Level for ${esc(e.name)}">${[1, 2, 3, 4, 5].map((n) => `<button data-lv="${k}|${n}" class="${lv === n ? 'on' : ''}" aria-checked="${lv === n}">${n}</button>`).join('')}</div>
             </div>`;
           }).join('')}`).join('')}
@@ -216,11 +225,11 @@ async function raiseFlow() {
 // The weight column: what to pick up, with the book's figure beside it when they differ.
 function wCell(e, s) {
   const L = loadFor(e, s);
-  const book = `${fmtW(L.target)} lb`;
+  const target = loadTarget(e, L);
+  const book = `${fmtW(target)} lb`;
   if (!L.items) return book;
   if (L.lb == null) return `${book} <span class="muted">(none close)</span>`;
-  const twoAtHalf = L.hands === 2 && e.hands !== 'each hand';
-  const target = twoAtHalf ? L.target / 2 : L.target;
-  const what = `${L.items.map((i) => fmtW(i.lb)).join('+')} lb${L.items[0].plate ? ' plate' : ''}${twoAtHalf ? ' ×2' : ''}`;
+  const pair = L.hands === 2 && e.hands !== 'each hand';
+  const what = `${L.items.map((i) => fmtW(i.lb)).join('+')} lb${L.items[0].plate ? ' plate' : ''}${pair ? ' ×2' : ''}`;
   return Math.abs(L.lb - target) < 0.01 ? what : `${what} <span class="muted">(${book})</span>`;
 }

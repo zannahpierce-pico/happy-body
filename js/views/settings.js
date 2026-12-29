@@ -108,9 +108,9 @@ function saveHint() {
 function libraryCard() {
   if (bundled() || !store.db) return '';
   const size = installedSize();
-  const message = size ? 'Book photos and Standing Tall videos are ready offline · '+(size/1e6).toFixed(1)+' MB'
-    : sync.user ? 'Book photos and videos download automatically for library members.'
-    : 'Sign in with a library account to download book photos and videos.';
+  const message = size ? 'Book photos, 3D studies and Standing Tall videos are ready offline · '+(size/1e6).toFixed(1)+' MB'
+    : sync.user ? 'Library members get the book photos, 3D studies and videos automatically.'
+    : 'Sign in with a library account to see the book photos, 3D studies and videos.';
   return `<section class="card" data-library>
     <div class="card-title"><h2>Private exercise library</h2></div>
     <p class="small">${message}</p>

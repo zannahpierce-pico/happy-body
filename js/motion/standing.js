@@ -17,7 +17,7 @@ const liftStart=.15, liftEnd=.88;
 const partialBounds=[0,liftStart,.5,.5,.5,.5,liftEnd,1];
 export function workoutPosition(level,t) {
   const bounds=level===5 ? null : partialBounds;
-  const i=t?.phaseIdx??0;
+  const i=t?.posePhaseIdx??t?.phaseIdx??0;
   const start=bounds?bounds[i]:0;
   const length=bounds?bounds[i+1]-start:1;
   const fraction=!t?0:bounds?start+length*t.phaseProgress:t.repProgress;

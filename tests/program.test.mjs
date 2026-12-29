@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EXERCISES, byKey, key, repSeconds } from '../js/data/exercises.js';
 import { weightFor, kitFor, loadFor, loadLabel, fmtW, slotsFor, positionFor, streakFrom, groupByDay, addDays, applySoreness, DEFAULT_SETTINGS, repsFor, repSide, dayComplete, bestStreak, programWeek, suggestedPhase } from '../js/program.js';
 import { TempoTimer } from '../js/timer.js';
+import { loadSpeech, weightLabel } from '../js/program.js';
 
 test('18 exercises, lifts on 1/4/5/6', () => {
   assert.equal(EXERCISES.length, 18);
@@ -117,6 +118,21 @@ test('loads from the weights on hand', () => {
   assert.equal(loadLabel(byKey['1:4'], { ...s, kit: [] }), '4.5 lb one dumbbell, both hands');
   assert.equal(loadFor(byKey['1:4'], { ...s, kit: [{ lb: 10, n: 2 }] }).lb, null); // nothing within a pound
   assert.equal(fmtW(1.25), '1.25'); assert.equal(fmtW(2.5), '2.5'); assert.equal(fmtW(3), '3');
+});
+
+test('Lying Long halves the total load for the two-weight option in the picture and cue', () => {
+  const e = byKey['3:1'];
+  const s = { ...DEFAULT_SETTINGS, base: 13.25, kit: [{ lb: 5, n: 2 }, { lb: 10, n: 2 }] };
+  assert.equal(weightFor(e, s.base), 20);
+  assert.equal(weightLabel(e, s.base), '20 lb, or two at 5');
+  assert.equal(weightLabel(e, 3), '4.5 lb, or two at 1.125');
+  assert.equal(loadFor(e, s).hands, 2);
+  assert.equal(loadLabel(e, s), 'a 5 lb dumbbell in each hand');
+  assert.deepEqual(loadSpeech(e, s), ['A 5 pound dumbbell', 'in each hand']);
+  assert.equal(loadLabel(e, { ...s, kit: [{lb: 4.5, n: 2}] }), 'a 4.5 lb dumbbell in each hand (book 5)');
+  assert.equal(loadFor(e, { ...s, kit: [{lb: 10, n: 2}] }).lb, null);
+  assert.equal(loadFor(e, { ...s, kit: [...s.kit, {lb: 20, n: 1}] }).hands, 1);
+  assert.equal(loadLabel(e, DEFAULT_SETTINGS), 'a 5 lb dumbbell in both hands (book 4.5)');
 });
 
 test('kit for the day', () => {

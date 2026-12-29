@@ -2,7 +2,7 @@
 // running tempo timer, cues, and the Done / Skip / Undo actions.
 
 import { store } from './store.js';
-import { byKey, key as keyOf } from './data/exercises.js';
+import { byKey, key as keyOf, phasesFor } from './data/exercises.js';
 import { positionFor, today, repsFor, weightFor, loadFor, loadSpeech, repSide, programWeek } from './program.js';
 import { TempoTimer, countdown } from './timer.js';
 import * as audio from './audio.js';
@@ -139,7 +139,7 @@ class Session {
 
   // ── Actions ──
   // Start the current exercise: optional get-ready countdown, then the tempo timer.
-  async start({ skipReady = false } = {}) {
+  async start({ skipReady = false, afterTimedSet = false } = {}) {
     if (this.savingSet || this.active) return;
     const e = this.exercise;
     if (!e) return;
@@ -154,10 +154,14 @@ class Session {
     // What to pick up, said after "Next, …". A load with no recording is
     // synthesized a moment after the tap, which Safari only allows once primed.
     const load = ready > 0 ? loadSpeech(e, this.settings) : [];
-    audio.unlock({ prime: this.settings.timer.voice && (!ready || !load.every(audio.hasClip) || e.phases.some(([label])=>!audio.hasClip(label))) });
+    audio.unlock({ prime: this.settings.timer.voice && (!ready || !load.every(audio.hasClip) || phasesFor(e, active.settings.levels[key]).some(([label])=>!audio.hasClip(label))) });
     if (ready > 0) {
-      audio.say(`Next, ${e.name}`);
-      audio.sayAll(load);
+      // Let the previous completion announcement finish. With a short
+      // countdown we use the chime alone and go straight to the setup.
+      const queue = afterTimedSet && ready >= 10;
+      const short = ready === 5;
+      audio.say(`Next, ${e.name}`, { interrupt: !queue, gap: queue ? .24 : 0, short });
+      audio.sayAll(load, { short });
     }
     try { await this.touchStart(); }
     catch (err) { this.reset(); throw err; }
@@ -190,7 +194,7 @@ class Session {
     this.mode = 'running';
     audio.cue('start');
     this.timer = new TempoTimer({
-      phases: e.phases, reps,
+      phases: phasesFor(e, snapshot.levels[keyOf(e)]), reps,
       onUpdate: (s) => { this.tstate = s; this.emit('tick', s); },
       onPhase: (s) => {
         audio.cue(s.kind);
@@ -205,7 +209,7 @@ class Session {
     this.emit('state');
   }
 
-  afterAdvance() {
+  afterAdvance(timed=false) {
     const pos = this.position;
     if (pos.complete) {
       this.stopTimer();
@@ -214,7 +218,7 @@ class Session {
       audio.say('Sequence complete. Time to relax.', { interrupt: false });
       return;
     }
-    if (this.settings.timer.autoStart !== false) this.start();
+    if (this.settings.timer.autoStart !== false) this.start({afterTimedSet:timed});
     else { this.stopTimer(); this.mode = 'idle'; this.emit('state'); }
   }
 
@@ -291,12 +295,14 @@ class Session {
       }
       if (this.position.index !== index || this.exercise !== e) return;
       if (!skipped) audio.cue('done');
-      if (timed) audio.say('Done', {interrupt:false});
+      const shortChange=this.settings.timer.autoStart!==false&&(this.settings.timer.getReady||0)<10
+        &&index<this.position.slots.length-1;
+      if (timed&&!shortChange) audio.say('Done', {interrupt:false});
       await this.logDone(e,{timed,skipped,secs,snapshot});
       logged = true;
     } finally {
       this.savingSet = false;
-      if (logged && wasRunning && !skipped) this.afterAdvance();
+      if (logged && wasRunning && !skipped) this.afterAdvance(timed);
       else this.refresh();
     }
   }

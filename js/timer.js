@@ -3,7 +3,7 @@
 // when the tab wakes up, the timer lands on the correct phase.
 
 export class TempoTimer {
-  // phases: [[label, seconds, kind]], reps: number
+  // phases: [[label, seconds, kind, optional original pose phase index]], reps: number
   constructor({ phases, reps = 1, onUpdate, onPhase, onRepEnd, onDone }) {
     this.phases = phases;
     this.reps = reps;
@@ -44,6 +44,7 @@ export class TempoTimer {
       rep: repIdx + 1,
       reps: this.reps,
       phaseIdx,
+      posePhaseIdx: phase[3] ?? phaseIdx,
       label: phase[0],
       kind: phase[2],
       phaseSeconds: phase[1],

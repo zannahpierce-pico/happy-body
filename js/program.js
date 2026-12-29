@@ -135,14 +135,21 @@ export function weightFor(e, base) {
 }
 
 // Pounds without noise: 3, 4.5, 1.25.
-export const fmtW = (x) => (Number.isInteger(x) ? String(x) : Number.isInteger(x * 2) ? x.toFixed(1) : x.toFixed(2));
+export const fmtW = (x) => String(Number(x.toFixed(3)));
+
+// Sitting Tower divides the same load between two hands. Lying Long
+// halves the total when switching to two weights (one 20 → two 5s).
+const pairDivisor = { '1:5': 2, '3:1': 4 };
+export function loadTarget(e, load) {
+  return load.hands === 2 ? load.target / (pairDivisor[key(e)] || 1) : load.target;
+}
 
 // The book's figure for an exercise.
 export function weightLabel(e, base) {
   const w = weightFor(e, base);
   if (w == null) return 'No weight';
-  if (e.seq === 3 && e.n === 1) return `${fmtW(w)} lb, or two at ${fmtW(round05(w / 2) || w / 2)}`;
-  if (e.seq === 1 && e.n === 5) return `${fmtW(w)} lb at the chin, or two at ${fmtW(w / 2)}`;
+  const divisor = pairDivisor[key(e)];
+  if (divisor) return `${fmtW(w)} lb${key(e) === '1:5' ? ' at the chin' : ''}, or two at ${fmtW(w / divisor)}`;
   return `${fmtW(w)} lb ${e.hands}`;
 }
 
@@ -190,9 +197,11 @@ export function loadFor(e, settings) {
   const two = e.hands === 'each hand';
   const pick = (t, hands) => { const b = nearest(opts, kit, t, hands); return b && { ...b, hands }; };
   let best = pick(target, two ? 2 : 1);
-  if (k === '1:5' || k === '3:1') {            // one heavy dumbbell, or two at half the weight
-    const alt = pick(target / 2, 2);
-    if (alt && (!best || alt.err * 2 < best.err - 1e-9)) best = alt;
+  const divisor = pairDivisor[k];
+  if (divisor) {
+    const alt = pick(target / divisor, 2);
+    // Compare like-for-like errors and prefer a single weight on a tie.
+    if (alt && (!best || alt.err * divisor < best.err - 1e-9)) best = alt;
   }
   if (!best || best.err > 1.001) return { target, lb: null, hands: two ? 2 : 1, items: [], err: best ? best.err : null };
   return { target, lb: best.lb, hands: best.hands, items: best.use.map((i) => kit[i]), err: best.err };
@@ -218,7 +227,7 @@ export function loadLabel(e, settings) {
   else if (k === '1:5') how = `${what} at the chin`;
   else if (e.hands === 'one dumbbell, one arm') how = `${what} in one hand`;
   else how = `${what} in both hands`;
-  const book = L.hands === 2 && e.hands !== 'each hand' ? L.target / 2 : L.target;
+  const book = loadTarget(e, L);
   return Math.abs(L.lb - book) < 0.01 ? how : `${how} (book ${fmtW(book)})`;
 }
 
@@ -247,8 +256,8 @@ export function loadSpeech(e, settings) {
 // What to have ready for a day: { items: [{ lb, n, plate?, or? }], bench }. With
 // weights listed, the pieces each exercise's load uses, with how many of each at
 // once (exercises run one after another, so the most any one of them needs).
-// Without, the book's figures: Sitting Tower and Lying Long take one heavy
-// dumbbell or two at half the weight, and `or` names the lighter pair when it is
+// Without, the book's figures: Sitting Tower and Lying Long allow a
+// lighter pair, and `or` names that pair when it is
 // already needed. `bench` when a tower is at a level that squats to one (2 to 4).
 export function kitFor(phaseId, settings) {
   const seqs = [...new Set(phaseById(phaseId).plan.map(([s]) => s))];
@@ -268,19 +277,18 @@ export function kitFor(phaseId, settings) {
     }
     return { items: [...need.values()].sort((a, b) => a.lb - b.lb || (a.plate ? 1 : -1)), bench };
   }
-  const heavy = [];
+  const heavy = new Map();
   for (const e of exs) {
     const w = weightFor(e, settings.base);
     if (w == null) continue;
     const k = key(e);
-    if (k === '1:5' || k === '3:1') heavy.push(w);
+    if (pairDivisor[k]) heavy.set(w, w / pairDivisor[k]);
     else need.set(w, Math.max(need.get(w) || 0, e.hands === 'each hand' ? 2 : 1));
   }
   const items = [...need].map(([lb, n]) => ({ lb, n }));
-  for (const w of new Set(heavy)) {
-    const half = round05(w / 2);
+  for (const [w, each] of heavy) {
     const item = { lb: w, n: 1 };
-    if ((need.get(half) || 0) >= 2) item.or = half;
+    if ((need.get(each) || 0) >= 2) item.or = each;
     const same = items.find((d) => d.lb === w);
     if (!same) items.push(item); else if (item.or && !same.or) same.or = item.or;
   }
@@ -289,17 +297,15 @@ export function kitFor(phaseId, settings) {
 }
 
 export function repsFor(e, settings) {
-  if (!e.lift) return 6;
+  // Rocking Trunk specifies three complete lifts on EACH arm. An
+  // odd number of total reps would give the arms unequal work.
+  if (e.perArm || !e.lift) return 6;
   return settings.reps === 3 ? 3 : 6;
 }
 
 // Describe how reps are split: 2:4 per arm, 2:2 alternating.
 export function repsLabel(e, settings) {
   const r = repsFor(e, settings);
-  if (e.perArm && r%2) {
-    const sides=Array.from({length:r},(_,i)=>repSide(e,i+1,r).replace(' arm',''));
-    return `${r} reps · ${sides.join(' / ')}`;
-  }
   if (e.perArm) return `${r} reps · ${r / 2} per arm`;
   if (e.alternate) return `${r} reps · alternate sides`;
   return `${r} reps`;

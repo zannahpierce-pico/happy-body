@@ -73,3 +73,19 @@ export const CLIPS = {
   'at the chin': 'how-chin',
   'No weight': 'no-weight',
 };
+
+// Offsets from the trimmed start, in the quiet gap after "Next".
+// The five-second countdown starts directly with the exercise name.
+export const NAME_START = {
+  'next-1-1': .99, 'next-1-2': .89, 'next-1-3': .84, 'next-1-4': 1.13, 'next-1-5': .79, 'next-1-6': .89,
+  'next-2-1': .84, 'next-2-2': 1.04, 'next-2-3': .84, 'next-2-4': .94, 'next-2-5': 1.04, 'next-2-6': 1.04,
+  'next-3-1': 1.14, 'next-3-2': .94, 'next-3-3': .89, 'next-3-4': .85, 'next-3-5': .79, 'next-3-6': .94,
+};
+
+// Shorter pauses and pitch-preserving edits of the paired plate recordings.
+// All quantities, units and hand instructions are retained.
+export const SHORT_LOAD = {
+  'load-pp-1-25-1-25': 'short-pp-1-25-1-25',
+  'load-pp-1-25-2-5': 'short-pp-1-25-2-5',
+  'load-pp-2-5-2-5': 'short-pp-2-5-2-5',
+};

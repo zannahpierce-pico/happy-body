@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { byKey } from '../js/data/exercises.js';
-import { repsLabel, repSide } from '../js/program.js';
+import { repsFor, repsLabel, repSide } from '../js/program.js';
 import { TempoTimer } from '../js/timer.js';
 import { routes, markers, sample, skeleton, poseKey, peak, workoutPosition } from '../js/motion/standing.js';
 import { existsSync } from 'node:fs';
@@ -138,9 +138,13 @@ test('all three cameras keep the full body and dumbbells inside narrow portrait 
   }
 });
 
-test('three-rep arm label follows the same whole reps as speech',()=>{
+test('Rocking Trunk uses the same three lifts per arm in both settings, instructions and speech',()=>{
   const e=byKey['2:4'];
-  const seq=[1,2,3].map(i=>repSide(e,i,3).replace(' arm',''));
-  assert.equal(repsLabel(e,{reps:3}),'3 reps · '+seq.join(' / '));
-  assert.equal(repsLabel(e,{reps:6}),'6 reps · 3 per arm');
+  for(const reps of [3,6]){
+    const count=repsFor(e,{reps});
+    const sides=Array.from({length:count},(_,i)=>repSide(e,i+1,count));
+    assert.deepEqual(sides,['Left arm','Left arm','Left arm','Right arm','Right arm','Right arm']);
+    assert.equal(repsLabel(e,{reps}),'6 reps · 3 per arm');
+    assert.equal(new TempoTimer({phases:e.phases,reps:count}).totalMs,54000);
+  }
 });

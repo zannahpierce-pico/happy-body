@@ -223,7 +223,7 @@ const KINDS = {
       standing({ arms: armsAt(-90, 0), db: DB2 }),
       standing({ db: DB2 }),
     ],
-    levels: () => [0.25, 0.45, 0.65, 0.85, 1].map((d, i) => squatPose(d, { arms: armsAt(90, 90), bench: i > 0 && i < 4 })),
+    levels: () => [0.25, 0.45, 0.65, 0.85, 1].map((d, i) => squatPose(d, { arms: armsAt(-90, 90), bench: i > 0 && i < 4 })),
   },
   bow: {
     steps: (o) => [bowPose(0, o), bowPose(1, o), bowPose(0, o), bowPose(0, { ...o, toes: true }), bowPose(0, o)],
@@ -252,7 +252,7 @@ const KINDS = {
       supine({ legs: [{ t: 90, s: 90, foot: 160 }, { t: 90, s: 90, foot: 160 }], arms: [{ u: 180, f: 180 }, { u: 180, f: 180 }] }),
     ],
     levels: () => [
-      supine({ torso: 165, neck: 150, face: 80, legs: [{ t: 90, s: 90, foot: 160 }, { t: 92, s: 85, foot: 160 }], arms: [{ u: 110, f: 175 }, { u: 0, f: 0 }] }),
+      supine({ torso: 165, neck: 150, face: 80, legs: [{ t: 69, s: -27, foot: 55 }, { t: 78, s: -38, foot: 50 }], arms: [{ u: 117, f: 256 }, { u: 130, f: 261 }] }),
       supine({ torso: 160, neck: 150, face: 90, legs: [{ t: 90, s: 90, foot: 160 }, { t: 90, s: 90, foot: 160 }], arms: [{ u: 90, f: 90 }, { u: 0, f: 0 }] }),
       supine({ torso: 148, neck: 138, face: 65, legs: [{ t: 90, s: 90, foot: 160 }, { t: 90, s: 90, foot: 160 }], arms: [{ u: 62, f: 62 }, { u: 0, f: 0 }] }),
       supine({ torso: 140, neck: 130, face: 60, legs: [{ t: 90, s: 90, foot: 160 }, { t: 90, s: 90, foot: 160 }], arms: [{ u: 50, f: 50 }, { u: 0, f: 0 }] }),
@@ -343,11 +343,11 @@ const KINDS = {
       supine({ arms: armsAt(180, 180), db: [{ at: 'near', a: 0 }] }),
     ],
     levels: () => [
-      supine({ arms: armsAt(150, 55), db: [{ at: 'near', a: 0 }] }),
-      supine({ arms: armsAt(120, 75), db: [{ at: 'near', a: 0 }] }),
-      supine({ arms: armsAt(102, 84), db: [{ at: 'near', a: 0 }] }),
-      supine({ arms: armsAt(94, 88), db: [{ at: 'near', a: 0 }] }),
-      supine({ arms: armsAt(90, 90), db: [{ at: 'near', a: 0 }] }),
+      supine({ arms: armsAt(121, 239), db: [{ at: 'near', a: 0 }] }),
+      supine({ arms: armsAt(136, 224), db: [{ at: 'near', a: 0 }] }),
+      supine({ arms: armsAt(155, 205), db: [{ at: 'near', a: 0 }] }),
+      supine({ arms: armsAt(170, 190), db: [{ at: 'near', a: 0 }] }),
+      supine({ arms: armsAt(180, 180), db: [{ at: 'near', a: 0 }] }),
     ],
   },
   rockingTrunk: {
@@ -358,16 +358,16 @@ const KINDS = {
       standing({ torso: 0, face: -70, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -140, f: -115 }, { u: -92, f: -90 }], db: [{ at: 'far' }] }),
     ],
     levels: () => [
-      standing({ torso: 20, face: -60, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -120, f: -100 }, { u: 180, f: -90 }], db: [{ at: 'far' }], props: [{ type: 'bench', x: 92, y: 160, w: 24, h: 38 }, { type: 'bench', x: 134, y: 178, w: 24, h: 20 }] }),
-      standing({ torso: 10, face: -65, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -130, f: -108 }, { u: 180, f: -90 }], db: [{ at: 'far' }], props: [{ type: 'bench', x: 134, y: 178, w: 24, h: 20 }] }),
-      standing({ torso: 10, face: -65, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -130, f: -108 }, { u: 175, f: -80 }], db: [{ at: 'far' }], props: [{ type: 'bench', x: 134, y: 178, w: 24, h: 20 }] }),
+      standing({ torso: 20, face: -60, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -120, f: -100 }, { u: -80, f: -80 }], db: [{ at: 'far' }], props: [{ type: 'bench', x: 92, y: 160, w: 24, h: 38 }, { type: 'bench', x: 134, y: 178, w: 24, h: 20 }] }),
+      standing({ torso: 10, face: -65, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -130, f: -108 }, { u: -92, f: -90 }], db: [{ at: 'far' }], props: [{ type: 'bench', x: 134, y: 178, w: 24, h: 20 }] }),
+      standing({ torso: 10, face: -65, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -130, f: -108 }, { u: -92, f: -90 }], db: [{ at: 'far' }], props: [{ type: 'bench', x: 134, y: 178, w: 24, h: 20 }] }),
       standing({ torso: 0, face: -70, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -140, f: -115 }, { u: 180, f: -90 }], db: [{ at: 'far' }] }),
       standing({ torso: 8, face: -60, legs: [{ t: -95, s: -85, foot: 0 }, { t: -95, s: -85, foot: 0 }], arms: [{ u: -140, f: -115 }, { u: 175, f: -80 }], db: [{ at: 'far' }] }),
     ],
   },
   workingHinges: {
     stepsSVG: () => [topView(180), topView(0), topView(0, { palms: true }), topView(90, { palms: true }), topView(100, { back: true, palms: true }), topView(0, { palms: true }), topView(0), topView(180)],
-    levelsSVG: () => [topView(15), topView(30), topView(60), topView(90), topView(100, { back: true })],
+    levelsSVG: () => [15, 30, 60, 90, 100].map(angle => topView(angle, { palms: true, back: angle === 100 })),
   },
 };
 

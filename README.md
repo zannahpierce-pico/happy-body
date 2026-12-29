@@ -13,9 +13,19 @@ A daily runner for the exercise program in *The Happy Body* (Aniela and Jerzy Gr
 - **Settings.** Cues, get-ready countdown, auto-start, relax length, keep-awake, theme, account (sign in, last synced, sync now, sign out), backup export/import, erase.
 - **Exercise detail.** Preview any exercise from Program. Select a level or a step to compare it with private book photos. **Book page** opens beside the demonstration. Tap the page to zoom. Only **Use level** saves a previewed level, and a set already underway keeps its original level.
 
+## Exploring the movements in 3D
+
+Open **Program → All 18 exercises**, choose an exercise and select **3D**. This works in the [private offline copy](reference/Happy-Body.html) and with the member library installed on a WebGL 2 device. The model covers all five levels of each exercise. Standing Tall opens in **Motion**, which uses the original videos. The other exercises open in **3D**. Reduced motion starts with still images.
+
+Choose a level and a step to see the corresponding book image. Use **Play**, the speed button (¼×, ½× or 1×), the position slider and **Loop** to examine a transition. Select one of four camera angles, or tap the model for a larger view. Drag to rotate and pinch or scroll to zoom. After zooming, switch the drag control to move the view. Tap the magnification to reset. With the model focused, the arrow keys rotate, Shift and arrows pan, + and − zoom, and Home resets the camera. Shifting Wave and Rocking Trunk also offer left and right arm views.
+
+The figure uses the proportions and appearance of the Standing Tall artwork. A linked skeleton and joint constraints keep the limbs consistent as the person moves. The photos establish positions, with estimates for depth, joint paths between poses and the height of supports. Check the book beside the model, especially where a single image serves several variations.
+
+**Today** follows the workout clock and saved level. **Review** pauses the session. Changes to angle, playback speed or preview position do not change the workout. Close the review and choose **Resume** to continue. A level that omits an action keeps the same rep length and breathing intervals. The previous pause fills the omitted time, and the omitted action has no spoken cue. If live 3D cannot run, the remaining cues and timer continue with still images.
+
 ## Standing Tall videos
 
-With the videos installed, **Today → Start workout** plays the selected level from a fixed three-quarter angle. The workout timer controls each rep. All five levels use the original seven recorded cues over 11 seconds. Levels 1–4 show the top frame from Pause until Lower. Level 5 shows the full reach and heel shift. Tap **Review** to pause at the current frame and switch angles or study an individual step. Close the review and tap **Resume** to continue.
+With the videos installed, **Today → Start workout** plays the selected level from a fixed three-quarter angle. The workout timer controls each rep. All five levels keep the 11-second rep. Levels 1–4 show the top frame from Pause until Lower and omit the Stretch cue. Level 5 uses all seven cues and shows the full reach and heel shift. Tap **Review** to pause at the current frame and switch angles or study an individual step. Close the review and tap **Resume** to continue.
 
 ## Deploy the private library
 
@@ -36,7 +46,11 @@ The command reads only the exercise slots in `reference/happy-body-book-photos.j
 
 With the original files in `reference/` and `generated_images/` and esbuild available to Node, run `node scripts/private-build.cjs`. With all ten local MP4s present, the build embeds the videos in `reference/Happy-Body.html` and creates `reference/Standing-Tall-Motion.json` as a local archive. The JSON contains only the videos. Keep both files private. Open the HTML directly for a self-contained app with the book photos, separate settings and log, and sync disabled. The built-in media stay outside exports.
 
-Run `node --test tests/*.test.mjs` for the logic and movement checks. With Playwright and Chromium installed, run `node tests/e2e-movement.cjs` after rebuilding the private copy. This test intercepts browser requests locally and uses a fresh test log.
+The build also includes the live 3D model, recorded cues and, when available, the original studio's detailed face, profile and clothing textures. The installed app uses the smaller textures in `js/motion/`. The [chaptered video](reference/Happy-Body-3D.mp4) and [movement review](reference/Movement-review.md) are private companion files. They stay outside the web release and the self-contained HTML.
+
+To regenerate the silent 1080p comparison after changing a movement, run `node scripts/studio/review-all.cjs` from the project root with Playwright, WebGL 2, FFmpeg and FFprobe available. The script renders all levels from the same rep clock, sets a chapter marker for each exercise, and checks the full video before replacing the local copy. It uses the model and local artwork only.
+
+Run `node --test tests/*.test.mjs` for the logic and movement checks. With Playwright and Chromium installed, run `node tests/e2e-movement.cjs` and `node tests/e2e-studio.cjs` after rebuilding the private copy. These tests use isolated browser storage. The studio test needs WebGL 2 and includes playback directly from the local file with networking disabled.
 
 ## Hosting and installing on an iPhone
 
@@ -117,7 +131,8 @@ A failure appears in GitHub Actions. Notifications follow your GitHub preference
 
 - Week 1: Sequence 1 × 6 rounds. Week 2: Sequence 1 × 4 then Sequence 2 × 4. Week 3 onward: all three sequences × 3 rounds.
 - Weights: Seq 1 = 100 / 150 / 200 / 150 %, Seq 2 = 50 / 200 / 100 / 150 %, Seq 3 = 150 / 50 / 100 / 150 % of the base, for exercises 1 / 4 / 5 / 6.
-- Lifts (exercises 1, 4, 5, 6): 6 reps to gain muscle, 3 reps to lose muscle or stay the same. Exercises 2 and 3 are always 6 reps. 2:4 splits reps between arms, 2:2 alternates sides; the timer announces the side.
+- The rep setting applies to lifts (exercises 1, 4, 5 and 6) except Rocking Trunk. Exercises 2 and 3 always use six reps. Shifting Wave alternates sides. Rocking Trunk uses three left and three right at either setting, following the exercise page. At nine seconds per rep the full set takes 54 seconds. The timer announces each change of side.
+- For two weights, Sitting Tower splits the single weight equally between hands. Lying Long follows the book’s example for switching to two weights. One 20 lb dumbbell becomes two 5 lb dumbbells, one quarter of the single weight per hand. The equipment list, spoken load and animation follow the chosen setup.
 - Soreness, judged after a week: each sore exercise drops a level; at level 1 the base drops 1 lb instead, repeatable until it stops.
 - Raising weight: once nothing is sore, the dumbbells feel comfortable and a session takes about 30 minutes, men add 2 lb and women 1 lb to the base, and keep doing so until all six Standards are met. Then maintain.
 - Streak day = every slot of the day's plan logged (skips count so the round still completes).
@@ -125,12 +140,21 @@ A failure appears in GitHub Actions. Notifications follow your GitHub preference
 ## Tests
 
 ```
+node --test tests/*.test.mjs         # all unit and model checks
 node --test tests/program.test.mjs   # program logic and timer math
 node --test tests/merge.test.mjs     # sync records and last-write-wins merge
+node --test tests/motion-rig.test.mjs # 3D poses, contact, timing and cameras
+node --test tests/motion-contact.test.mjs # rendered skin, mat, grips and supports
+node --test tests/level-cues.test.mjs # level-specific voice and visual cues
+node tests/e2e-movement.cjs          # private media, preview and workout controls
+node tests/e2e-studio.cjs            # all levels, book comparisons and offline playback
+node tests/e2e-workout.cjs           # optional full workout, real time, about 65 minutes
 node tests/e2e.cjs                   # browser pass (Playwright): screenshots into tests/shots, persistence checks
 node tests/e2e-progress.cjs          # Progress tab: weigh-ins, check-ins, photos, export/import
 node tests/e2e-sync.cjs              # accounts and sync: two people, two devices, offline, photos (fake Supabase in tests/fake-supabase.cjs)
 ```
+
+The studio and full workout tests require Playwright and a fresh private build. The full workout runs locally in an isolated browser, captures only that page’s audio and writes its results to a temporary directory. Set `REPS=3 LEVEL=3 READY=5 REST=3` for the shorter plan. The default uses level 5, six reps, ten seconds to prepare and five minutes of relaxation.
 
 ## Layout
 
@@ -144,6 +168,11 @@ js/store.js           IndexedDB + localStorage mirror, export/import, change tra
 js/merge.js           sync records and last-write-wins merge (pure functions)
 js/sync.js            sign-in and background sync with Supabase over fetch
 js/motion/library.js  private exercise library, upload and download
+js/motion/pose.js     timed 3D poses and step selection, using body.js, floor.js and upright.js
+js/motion/studio.js   WebGL 2 renderer, using anatomy.js, surface.js, hands.js, camera.js and light.js
+js/motion/display.js  model loading, rendering fallback and cleanup
+js/motion/inspect.js  touch, mouse and keyboard camera controls
+scripts/private-build.cjs  self-contained offline app with local media
 scripts/deploy.mjs    validate private files, push code and launch publication
 publish.html          signed-in publisher confirmation
 js/config.js          Supabase project URL and publishable key (empty = no accounts)
